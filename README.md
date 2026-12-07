@@ -33,6 +33,7 @@ contracts/                  Hardhat + @fhevm/hardhat-plugin
   test/CipherRiverTable.ts         7 end-to-end tests (deal, ACL denial, fold, all-in, showdown)
   deploy/deploy.ts                 Sepolia deploy script
 web/                        React 18 + Vite + TypeScript (the demo player client)
+site/index.html             single-file build of the demo shipped to GitHub Pages
 docs/ui-ux-brief.md         product/UI direction for the table screen
 ```
 
@@ -53,9 +54,11 @@ Best-five-of-seven is evaluated on-chain in plaintext after the showdown reveal:
 
 ## The web demo
 
-`web/` is a playable front-end that demonstrates the intended experience: soft sage felt, oversized angled hole cards, a spectator toggle that swaps every card for its ciphertext handle (rendered as an intentional, designed state — not an error), deal/flip animations and a clear your-turn state.
+**Live:** https://thesithunyein.github.io/cipherriver/ — `site/index.html` is a self-contained single-file build of the demo table (play chips, local engine, hand-strength hint, raises, showdown, hand log, sound, turbo). It has no build step: open the file or serve the folder.
 
-It runs a local engine with the same evaluator rules so the demo is playable without a wallet or RPC. The on-chain contract is the production path; wallet wiring to `CipherRiverTable` on Sepolia is the next integration step (handles and the ABI are already exposed by `cardHandles()` / `publicCards()`).
+`web/` is the React 18 + Vite + TypeScript source of the demo player client.
+
+Both run a local engine with the same evaluator rules so the demo is playable without a wallet or RPC. The on-chain contract is the production path; wallet wiring to `CipherRiverTable` on Sepolia is the next integration step (handles and the ABI are already exposed by `cardHandles()` / `publicCards()`).
 
 ## Quickstart
 
