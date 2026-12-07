@@ -4,6 +4,8 @@ Confidential heads-up Texas Hold'em on Zama FHEVM. Your hole cards are encrypted
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
+**Judges, try this first:** play a hand on the [live table](https://thesithunyein.github.io/cipherriver/) (Space deals, All-in, Space runs it out), then run `npm test` in `contracts/` to watch the encrypted deal, the per-seat ACL denial and the KMS-verified showdown pass end to end.
+
 ## The problem
 
 Every on-chain poker room today is stuck between two bad options:
