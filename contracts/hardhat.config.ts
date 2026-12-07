@@ -29,7 +29,8 @@ const config: HardhatUserConfig = {
     apiKey: process.env.ETHERSCAN_API_KEY ?? "",
   },
   sourcify: {
-    enabled: true,
+    // hardhat-verify still calls the removed Sourcify v1 API; disable the noisy failure.
+    enabled: false,
   },
   mocha: {
     timeout: 240000,

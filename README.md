@@ -90,9 +90,9 @@ The script prints the address and writes `contracts/deployments/sepolia.json` (a
 |---|---|---|
 | Sepolia | `0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1` | https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1 |
 
-Deployment record: `contracts/deployments/sepolia.json` (deployer, tx hash, timestamp). Constants verified on-chain: buy-in 500, blinds 5/10.
+Deployment record: `contracts/deployments/sepolia.json` (deployer, tx hash, timestamp). Constants verified on-chain: buy-in 500, blinds 5/10. Source **verified on Etherscan** (solc 0.8.27): https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1#code
 
-Verify the source on Etherscan (needs a free Etherscan API V2 key in `contracts/.env` as `ETHERSCAN_API_KEY`):
+To re-verify a fresh deployment (needs a free Etherscan API V2 key in `contracts/.env` as `ETHERSCAN_API_KEY`):
 
 ```bash
 cd contracts
