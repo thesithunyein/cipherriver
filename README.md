@@ -92,6 +92,13 @@ The script prints the address and writes `contracts/deployments/sepolia.json` (a
 
 Deployment record: `contracts/deployments/sepolia.json` (deployer, tx hash, timestamp). Constants verified on-chain: buy-in 500, blinds 5/10.
 
+Verify the source on Etherscan (needs a free Etherscan API V2 key in `contracts/.env` as `ETHERSCAN_API_KEY`):
+
+```bash
+cd contracts
+npm run verify:sepolia
+```
+
 ABI: [`site/contract/CipherRiverTable.abi.json`](site/contract/CipherRiverTable.abi.json) (regenerate with `npm run compile`, then copy from `artifacts/contracts/CipherRiverTable.sol/CipherRiverTable.json`).
 
 Scope of the on-chain flow: `startHand → act → (public board decrypts) → showdown(handles, KMS proof)`. The demo UI plays the same rules against a local engine; it does not send transactions, because a full on-chain round also needs the Zama relayer for user decryption and the KMS-signed clear for settlement. The contract path is exercised end to end by the 7 tests in `contracts/test/CipherRiverTable.ts`.
