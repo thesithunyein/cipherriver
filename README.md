@@ -88,7 +88,9 @@ The script prints the address and writes `contracts/deployments/sepolia.json` (a
 
 | Network | CipherRiverTable | Explorer |
 |---|---|---|
-| Sepolia | _not yet deployed — see steps above_ | — |
+| Sepolia | `0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1` | https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1 |
+
+Deployment record: `contracts/deployments/sepolia.json` (deployer, tx hash, timestamp). Constants verified on-chain: buy-in 500, blinds 5/10.
 
 ABI: [`site/contract/CipherRiverTable.abi.json`](site/contract/CipherRiverTable.abi.json) (regenerate with `npm run compile`, then copy from `artifacts/contracts/CipherRiverTable.sol/CipherRiverTable.json`).
 
