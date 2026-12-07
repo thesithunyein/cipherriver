@@ -4,7 +4,7 @@ Confidential heads-up Texas Hold'em on Zama FHEVM. Your hole cards are encrypted
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
-**Judges, try this first:** play a hand on the [live table](https://thesithunyein.github.io/cipherriver/) (Space deals, All-in, Space runs it out) and flip **Chain** in the top bar to watch every card turn into the `euint8` handle the chain stores until the showdown reveal, then run `npm test` in `contracts/` to watch the encrypted deal, the per-seat ACL denial and the KMS-verified showdown pass end to end.
+**Judges, try this first:** play a hand on the [live table](https://cipherriver.vercel.app/) (Space deals, All-in, Space runs it out) and flip **Chain** in the top bar to watch every card turn into the `euint8` handle the chain stores until the showdown reveal, then run `npm test` in `contracts/` to watch the encrypted deal, the per-seat ACL denial and the KMS-verified showdown pass end to end.
 
 ## The problem
 
@@ -58,7 +58,7 @@ Best-five-of-seven is evaluated on-chain in plaintext after the showdown reveal:
 
 ## The web demo
 
-**Live:** https://thesithunyein.github.io/cipherriver/ — `site/index.html` is a self-contained single-file build of the demo table (play chips, local engine, hand-strength hint, raises, showdown, hand log, sound, turbo). It has no build step: open the file or serve the folder.
+**Live:** https://cipherriver.vercel.app/ (mirror: https://thesithunyein.github.io/cipherriver/) — `site/index.html` is a self-contained single-file build of the demo table (play chips, local engine, hand-strength hint, raises, showdown, hand log, sound, turbo). It has no build step: open the file or serve the folder.
 
 `web/` is the React 18 + Vite + TypeScript source of the demo player client.
 

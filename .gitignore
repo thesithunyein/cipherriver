@@ -31,3 +31,6 @@ Thumbs.db
 # hardhat deploy records
 contracts/deployments/localhost/
 contracts/deployments/hardhat/
+
+.vercel
+.env*
