@@ -177,6 +177,68 @@
     ::-webkit-scrollbar { width: 5px; height: 5px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 99px; }
+    /* --- Chain view (what the chain sees) --- */
+    .chain-pill {
+      position: absolute;
+      top: 14px;
+      right: 18px;
+      z-index: 15;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: rgba(7, 13, 19, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #e8ddc4;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+    }
+    @media (max-width: 640px) {
+      .chain-pill { top: 10px; left: 12px; right: auto; font-size: 8px; padding: 4px 8px; }
+    }
+    .cipher-card {
+      background: linear-gradient(160deg, #f4eddd 0%, #e8ddc7 52%, #ded1b6 100%);
+      border: 1px solid #cdbb97;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+      color: #4a3f30;
+    }
+    .cipher-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace; }
+    .cipher-rule { background: repeating-linear-gradient(90deg, rgba(122, 106, 79, 0.5) 0 4px, transparent 4px 7px); }
+    .chip-stack { position: relative; width: 22px; height: 19px; flex-shrink: 0; }
+    .chip-stack i {
+      position: absolute; left: 1px; right: 1px; height: 6px; border-radius: 999px;
+      background: linear-gradient(180deg, #f43f52 0%, #b51223 100%);
+      border: 1.5px solid #ffffff;
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+    .chip-stack i:nth-child(1) { bottom: 0; }
+    .chip-stack i:nth-child(2) { bottom: 4.5px; background: linear-gradient(180deg, #f8fafc 0%, #cbd5e1 100%); }
+    .chip-stack i:nth-child(3) { bottom: 9px; }
+    .chip-stack-sm { width: 18px; height: 16px; }
+    .chip-stack-sm i { height: 5px; }
+    .chip-stack-sm i:nth-child(2) { bottom: 3.75px; }
+    .chip-stack-sm i:nth-child(3) { bottom: 7.5px; }
+    .chip-stack-lg { width: 26px; height: 23px; }
+    .chip-stack-lg i { height: 7px; }
+    .chip-stack-lg i:nth-child(2) { bottom: 5.5px; }
+    .chip-stack-lg i:nth-child(3) { bottom: 11px; }
+    .chain-on {
+      color: #6ee7b7 !important;
+      border-color: rgba(52, 211, 153, 0.5) !important;
+      background: rgba(6, 78, 59, 0.45) !important;
+    }
+    @keyframes turnPulse {
+      0%, 100% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 0 rgba(227, 27, 47, 0); }
+      50% { box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 0 4px rgba(227, 27, 47, 0.18); }
+    }
+    .turn-pulse { animation: turnPulse 1.9s ease-in-out infinite; }
+
   </style>
 </head>
 <body class="room-bg min-h-screen flex flex-col justify-between select-none relative">
@@ -192,6 +254,11 @@
     </div>
 
     <div class="flex items-center gap-1.5">
+      <a id="contract-chip" href="#" target="_blank" rel="noreferrer" class="hidden px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-200/90 bg-emerald-500/10 border border-emerald-400/30 hover:bg-emerald-500/20 transition"></a>
+      <button id="btn-chain" title="Chain view — what the chain sees" aria-pressed="false" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white/70 hover:text-white bg-black/25 hover:bg-black/40 border border-white/10 transition flex items-center gap-1">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="9" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>
+        <span class="hidden sm:inline">Chain</span>
+      </button>
       <button id="btn-turbo" title="Turbo Speed" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-white/70 hover:text-white bg-black/25 hover:bg-black/40 border border-white/10 transition flex items-center gap-1">
         <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
         <span class="hidden sm:inline">Turbo</span>
@@ -231,6 +298,10 @@
       <div class="poker-rail w-full rounded-[96px] sm:rounded-[200px] p-2.5 sm:p-5 relative">
         <div class="poker-felt w-full rounded-[86px] sm:rounded-[182px] px-3 sm:px-14 py-9 sm:py-14 relative flex flex-col items-center justify-center min-h-[220px] sm:min-h-[310px]">
           <div class="felt-inner-line absolute inset-3.5 sm:inset-5 rounded-[124px] sm:rounded-[168px]"></div>
+          <div id="chain-pill" class="hidden chain-pill" role="status">
+            <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>
+            <span>What the chain sees</span>
+          </div>
 
           <!-- Pot Display (Directly on Felt above Board) -->
           <div class="z-10 mb-3.5 flex items-center gap-4 text-center">
@@ -239,12 +310,7 @@
               <div id="pot-amount" class="text-sm sm:text-base font-extrabold text-white tabular-nums leading-tight">15</div>
             </div>
             <div class="flex items-center gap-1.5">
-              <!-- Red/White Chip Cluster -->
-              <svg class="w-6 h-6 shrink-0 drop-shadow" viewBox="0 0 28 28" fill="none">
-                <circle cx="10" cy="17" r="6" fill="#e11d2e" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/>
-                <circle cx="18" cy="17" r="6" fill="#1e293b" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/>
-                <circle cx="14" cy="11" r="6" fill="#e11d2e" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/>
-              </svg>
+              <span class="chip-stack chip-stack-lg drop-shadow" aria-hidden="true"><i></i><i></i><i></i></span>
               <div class="text-left">
                 <div class="text-[11px] sm:text-xs font-medium text-white/75 leading-tight" id="street-label">Preflop</div>
                 <div id="pot-bb" class="text-sm sm:text-base font-extrabold text-white tabular-nums leading-tight">1.5 BB</div>
@@ -259,20 +325,13 @@
 
           <!-- Hero Bet Chips on Felt (Bottom Center of Felt) -->
           <div id="hero-bet-pill" class="hidden z-10 mt-4 flex items-center gap-2">
-            <svg class="w-6 h-5 shrink-0 drop-shadow" viewBox="0 0 32 24" fill="none">
-              <circle cx="9" cy="14" r="6" fill="#e11d2e" stroke="#fff" stroke-width="2" stroke-dasharray="3 2"/>
-              <circle cx="17" cy="10" r="6" fill="#e11d2e" stroke="#fff" stroke-width="2" stroke-dasharray="3 2"/>
-              <circle cx="23" cy="14" r="6" fill="#e11d2e" stroke="#fff" stroke-width="2" stroke-dasharray="3 2"/>
-            </svg>
+            <span class="chip-stack drop-shadow" aria-hidden="true"><i></i><i></i><i></i></span>
             <span id="hero-bet-amt" class="text-xs sm:text-sm font-bold text-white tabular-nums drop-shadow">5</span>
           </div>
 
           <!-- Opponent Bet Chips on Felt -->
           <div id="bot-bet-pill" class="hidden absolute top-3 left-1/2 -translate-x-1/2 sm:translate-x-0 sm:left-24 sm:top-1/2 sm:-translate-y-1/2 z-10 flex sm:flex-col items-center gap-1 sm:gap-0.5">
-            <svg class="w-5 h-5 drop-shadow" viewBox="0 0 24 24" fill="none">
-              <circle cx="12" cy="12" r="8" fill="#e11d2e" stroke="#ffffff" stroke-width="2.2" stroke-dasharray="3.5 2.5"/>
-              <circle cx="12" cy="12" r="4" fill="#ffffff"/>
-            </svg>
+            <span class="chip-stack chip-stack-sm drop-shadow" aria-hidden="true"><i></i><i></i><i></i></span>
             <span id="bot-bet-amt" class="text-xs font-bold text-white tabular-nums drop-shadow">10</span>
           </div>
         </div>
@@ -503,10 +562,12 @@
   const RANK_LABELS = { 11: 'J', 12: 'Q', 13: 'K', 14: 'A' };
   const SUIT_SYMBOLS = { s: '♠', h: '♥', d: '♦', c: '♣' };
   const STREETS = ['Preflop', 'Flop', 'Turn', 'River', 'Showdown'];
+  const CONTRACT_ADDRESS = ''; // set after `npm run deploy:sepolia`; the header chip then links to the explorer
 
   let audioCtx = null;
   let soundEnabled = true;
   let turboMode = false;
+  let chainView = false;
 
   function ensureAudio() {
     if (!soundEnabled) return null;
@@ -936,7 +997,7 @@
     const rankStr = RANK_LABELS[card.r] || String(card.r);
     const suitStr = SUIT_SYMBOLS[card.s];
     const dims = size === 'lg'
-      ? 'w-13 h-[74px] sm:w-16 sm:h-[90px] rounded-lg'
+      ? 'w-[52px] h-[76px] sm:w-[62px] sm:h-[92px] rounded-lg'
       : size === 'sm'
       ? 'w-9 h-[52px] sm:w-10 sm:h-14 rounded-md'
       : 'w-11 h-16 sm:w-[66px] sm:h-[94px] rounded-lg';
@@ -959,6 +1020,41 @@
 
   function renderRedBackHTML() {
     return `<div class="card-back-red w-7 h-10 sm:w-8 sm:h-11 rounded"></div>`;
+  }
+
+  function cipherHandleFor(slot) {
+    let x = (state.handNum * 0x9e3779b1 + slot * 0x85ebca6b) >>> 0;
+    x ^= x >>> 13;
+    x = Math.imul(x, 0xc2b2ae35) >>> 0;
+    x ^= x >>> 16;
+    const a = (x & 0xffff).toString(16).padStart(4, '0');
+    const b = ((x >>> 16) & 0xffff).toString(16).padStart(4, '0');
+    return '0x' + a + '\u2026' + b;
+  }
+
+  function lockGlyph(cls) {
+    return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="9" rx="2.5"></rect><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"></path></svg>`;
+  }
+
+  // Slot-indexed like the contract: 0,1 seat 0 holes | 2,3 seat 1 holes | 4..8 board.
+  function renderCipherHTML(slot, size = 'md', extraClass = '', delayMs = 0) {
+    const dims = size === 'lg'
+      ? 'w-[52px] h-[76px] sm:w-[62px] sm:h-[92px] rounded-lg'
+      : size === 'sm'
+      ? 'w-9 h-[52px] sm:w-10 sm:h-14 rounded-md'
+      : 'w-11 h-16 sm:w-[66px] sm:h-[94px] rounded-lg';
+    const compact = size === 'sm';
+    const handle = cipherHandleFor(slot);
+    const styleAttr = delayMs > 0 ? `style="animation-delay:${delayMs}ms"` : '';
+    return `
+      <div class="cipher-card ${dims} ${extraClass} relative flex flex-col items-center justify-between ${compact ? 'p-1' : 'p-1.5'} select-none overflow-hidden" aria-label="Encrypted card" ${styleAttr}>
+        <div class="flex w-full items-center justify-between leading-none text-[#8a7a5c]">
+          ${lockGlyph(compact ? 'w-2.5 h-2.5' : 'w-3 h-3')}
+          <span class="cipher-mono text-[6px] sm:text-[7px] font-bold tracking-widest">${compact ? '' : 'UINT8'}</span>
+        </div>
+        <div class="cipher-mono font-bold ${compact ? 'text-[7px]' : 'text-[8px] sm:text-[9px]'} leading-none text-[#5d503c]">${compact ? handle.slice(0, 6) + '\u2026' : handle}</div>
+        ${compact ? '' : '<div class="cipher-rule w-full h-[3px] rounded-sm opacity-70"></div>'}
+      </div>`;
   }
 
   function renderSlotHTML() {
@@ -1035,17 +1131,22 @@
 
     const showBot = state.street === 4 && state.winner && state.winReason !== 'Won by fold';
     const hasWinCards = state.winningCards && state.winningCards.length === 5;
+    const holeSealed = chainView && !showBot;
+    document.getElementById('chain-pill').classList.toggle('hidden', !chainView);
 
     document.getElementById('bot-cards').innerHTML = showBot
       ? state.botCards.map((c, idx) => {
           const win = hasWinCards && state.winner === 'bot' && state.winningCards.some(w => isSameCard(w, c));
           return renderCardHTML(c, 'sm', win, hasWinCards && state.winner === 'bot' && !win, '', idx * 70, true);
         }).join('')
+      : holeSealed
+      ? state.botCards.map((_, idx) => renderCipherHTML(2 + idx, 'sm', idx === 0 ? '-rotate-2' : 'rotate-2')).join('')
       : state.botCards.map(() => renderRedBackHTML()).join('');
 
     document.getElementById('hero-cards').innerHTML = state.heroCards.map((c, idx) => {
+      const tilt = idx === 0 ? '-rotate-6' : 'rotate-6';
+      if (holeSealed) return renderCipherHTML(idx, 'lg', tilt);
       const win = hasWinCards && state.winner !== 'bot' && state.winningCards.some(w => isSameCard(w, c));
-      const tilt = idx === 0 ? '-rotate-3' : 'rotate-3';
       return renderCardHTML(c, 'lg', win, hasWinCards && state.winner !== 'bot' && !win, tilt, 0, false);
     }).join('');
 
@@ -1054,10 +1155,14 @@
     for (let i = 0; i < 5; i++) {
       const c = state.board[i];
       if (c) {
-        const win = hasWinCards && state.winningCards.some(w => isSameCard(w, c));
         const isNew = i >= prevBoardCount;
         const delayMs = isNew ? (i - prevBoardCount) * 90 : 0;
-        commHTML += renderCardHTML(c, 'md', win, hasWinCards && !win, '', delayMs, isNew);
+        if (holeSealed) {
+          commHTML += renderCipherHTML(4 + i, 'md', isNew ? 'animate-deal' : '', delayMs);
+        } else {
+          const win = hasWinCards && state.winningCards.some(w => isSameCard(w, c));
+          commHTML += renderCardHTML(c, 'md', win, hasWinCards && !win, '', delayMs, isNew);
+        }
       } else {
         commHTML += renderSlotHTML();
       }
@@ -1066,8 +1171,12 @@
     prevBoardCount = state.board.length;
 
     if (state.heroCards.length === 2) {
-      const ev = evaluateBest([...state.heroCards, ...state.board]);
-      document.getElementById('hero-hand-strength').textContent = ev.name;
+      if (holeSealed) {
+        document.getElementById('hero-hand-strength').textContent = 'Encrypted \u00b7 seat 0';
+      } else {
+        const ev = evaluateBest([...state.heroCards, ...state.board]);
+        document.getElementById('hero-hand-strength').textContent = ev.name;
+      }
     }
 
     // Bottom-right controls
@@ -1104,6 +1213,9 @@
     document.getElementById('btn-fold').disabled = !isHeroTurn || toCall === 0;
     document.getElementById('btn-call').disabled = !isHeroTurn;
     document.getElementById('btn-raise').disabled = !isHeroTurn || state.heroStack <= toCall;
+    document.getElementById('btn-fold').classList.toggle('turn-pulse', isHeroTurn && toCall > 0);
+    document.getElementById('btn-call').classList.toggle('turn-pulse', isHeroTurn);
+    document.getElementById('btn-raise').classList.toggle('turn-pulse', isHeroTurn && state.heroStack > toCall);
 
     if (toCall === 0) {
       document.getElementById('btn-call-label').textContent = 'Check';
@@ -1164,6 +1276,14 @@
   document.getElementById('btn-reset').addEventListener('click', initMatch);
   document.getElementById('btn-play-again').addEventListener('click', initMatch);
 
+  document.getElementById('btn-chain').addEventListener('click', () => {
+    chainView = !chainView;
+    const btn = document.getElementById('btn-chain');
+    btn.classList.toggle('chain-on', chainView);
+    btn.setAttribute('aria-pressed', String(chainView));
+    render();
+  });
+
   document.getElementById('btn-turbo').addEventListener('click', () => {
     turboMode = !turboMode;
     const btn = document.getElementById('btn-turbo');
@@ -1202,6 +1322,13 @@
       }
     }
   });
+
+  if (CONTRACT_ADDRESS) {
+    const chip = document.getElementById('contract-chip');
+    chip.textContent = 'Sepolia \u00b7 ' + CONTRACT_ADDRESS.slice(0, 6) + '\u2026' + CONTRACT_ADDRESS.slice(-4);
+    chip.href = 'https://sepolia.etherscan.io/address/' + CONTRACT_ADDRESS;
+    chip.classList.remove('hidden');
+  }
 
   window.onload = initMatch;
 })();

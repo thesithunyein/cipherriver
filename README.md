@@ -4,7 +4,7 @@ Confidential heads-up Texas Hold'em on Zama FHEVM. Your hole cards are encrypted
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
-**Judges, try this first:** play a hand on the [live table](https://thesithunyein.github.io/cipherriver/) (Space deals, All-in, Space runs it out), then run `npm test` in `contracts/` to watch the encrypted deal, the per-seat ACL denial and the KMS-verified showdown pass end to end.
+**Judges, try this first:** play a hand on the [live table](https://thesithunyein.github.io/cipherriver/) (Space deals, All-in, Space runs it out) and flip **Chain** in the top bar to watch every card turn into the `euint8` handle the chain stores until the showdown reveal, then run `npm test` in `contracts/` to watch the encrypted deal, the per-seat ACL denial and the KMS-verified showdown pass end to end.
 
 ## The problem
 
@@ -36,6 +36,7 @@ contracts/                  Hardhat + @fhevm/hardhat-plugin
   deploy/deploy.ts                 Sepolia deploy script
 web/                        React 18 + Vite + TypeScript (the demo player client)
 site/index.html             single-file build of the demo shipped to GitHub Pages
+site/contract/…abi.json     CipherRiverTable ABI for wallet/indexer integrations
 docs/ui-ux-brief.md         product/UI direction for the table screen
 ```
 
@@ -60,7 +61,7 @@ Best-five-of-seven is evaluated on-chain in plaintext after the showdown reveal:
 
 `web/` is the React 18 + Vite + TypeScript source of the demo player client.
 
-Both run a local engine with the same evaluator rules so the demo is playable without a wallet or RPC. The on-chain contract is the production path; wallet wiring to `CipherRiverTable` on Sepolia is the next integration step (handles and the ABI are already exposed by `cardHandles()` / `publicCards()`).
+Both run a local engine with the same evaluator rules so the demo is playable without a wallet or RPC. The live UI includes a **Chain toggle** (top bar, next to Turbo): it swaps every hole and community card for an `euint8` handle — beige mono cards, lock glyph, slot-indexed handle — and shows a "What the chain sees" pill. At showdown the handles flip to real cards, because that is the moment the ciphertexts become publicly decryptable. Wallet wiring to `CipherRiverTable` on Sepolia is the next integration step (handles and the ABI are already exposed by `cardHandles()` / `publicCards()`; the ABI ships in `site/contract/CipherRiverTable.abi.json`).
 
 ## Quickstart
 
@@ -77,8 +78,21 @@ Deploy to Sepolia:
 ```bash
 cd contracts
 cp .env.example .env      # add SEPOLIA_RPC_URL + DEPLOYER_PRIVATE_KEY (never commit .env)
-npx hardhat run deploy/deploy.ts --network sepolia
+npm run deploy:sepolia
 ```
+
+The script prints the address and writes `contracts/deployments/sepolia.json` (address, deployer, tx hash). After deploying:
+
+1. Put the address in `site/index.html` → `const CONTRACT_ADDRESS = '0x…'` — the header then shows a live Sepolia chip linking to the explorer, and the Pages workflow redeploys on push.
+2. Replace the placeholder in the table below.
+
+| Network | CipherRiverTable | Explorer |
+|---|---|---|
+| Sepolia | _not yet deployed — see steps above_ | — |
+
+ABI: [`site/contract/CipherRiverTable.abi.json`](site/contract/CipherRiverTable.abi.json) (regenerate with `npm run compile`, then copy from `artifacts/contracts/CipherRiverTable.sol/CipherRiverTable.json`).
+
+Scope of the on-chain flow: `startHand → act → (public board decrypts) → showdown(handles, KMS proof)`. The demo UI plays the same rules against a local engine; it does not send transactions, because a full on-chain round also needs the Zama relayer for user decryption and the KMS-signed clear for settlement. The contract path is exercised end to end by the 7 tests in `contracts/test/CipherRiverTable.ts`.
 
 Web:
 
