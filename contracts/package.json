@@ -7,7 +7,8 @@
     "compile": "hardhat compile",
     "test": "hardhat test",
     "deploy:sepolia": "hardhat run deploy/deploy.ts --network sepolia",
-    "verify:sepolia": "hardhat verify --network sepolia 0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1"
+    "verify:sepolia": "hardhat verify --network sepolia 0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1",
+    "play:sepolia": "hardhat run deploy/play-round.ts --network sepolia"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.13.4"

@@ -34,6 +34,7 @@ contracts/                  Hardhat + @fhevm/hardhat-plugin
   contracts/CipherRiverTable.sol   the table: sealed deal, betting, evaluator, settlement
   test/CipherRiverTable.ts         7 end-to-end tests (deal, ACL denial, fold, all-in, showdown)
   deploy/deploy.ts                 Sepolia deploy script
+  deploy/play-round.ts             plays a full hand on Sepolia, writes deployments/sepolia-round.json
 web/                        React 18 + Vite + TypeScript (the demo player client)
 site/index.html             single-file build of the demo shipped to GitHub Pages
 site/contract/…abi.json     CipherRiverTable ABI for wallet/indexer integrations
@@ -102,6 +103,34 @@ npm run verify:sepolia
 ABI: [`site/contract/CipherRiverTable.abi.json`](site/contract/CipherRiverTable.abi.json) (regenerate with `npm run compile`, then copy from `artifacts/contracts/CipherRiverTable.sol/CipherRiverTable.json`).
 
 Scope of the on-chain flow: `startHand → act → (public board decrypts) → showdown(handles, KMS proof)`. The demo UI plays the same rules against a local engine; it does not send transactions, because a full on-chain round also needs the Zama relayer for user decryption and the KMS-signed clear for settlement. The contract path is exercised end to end by the 7 tests in `contracts/test/CipherRiverTable.ts`.
+
+### A real hand, played on Sepolia
+
+`contracts/deploy/play-round.ts` plays a full round against the deployed table. It creates the table and a second seat wallet, deals the encrypted hand, checks/calls through all four streets, asks the Zama relayer to publicly decrypt the nine card ciphertexts, submits that KMS-signed proof to `showdown`, and writes `contracts/deployments/sepolia-round.json`. Reproduce with:
+
+```bash
+cd contracts
+npm run play:sepolia
+```
+
+Hand #1, played December 7, 2026 — pot 20, split, both stacks back to 500. Board: `Jc 9c 4s Jh 3d`; seats held `3s 7d` (seat 0) and `2s 3h` (seat 1), so both make jacks and threes and the pot splits. Every step is a real Sepolia transaction:
+
+| Step | Tx |
+|---|---|
+| `createTable` | [0xf0beacec…d575](https://sepolia.etherscan.io/tx/0xf0beacecddf6867ec0a63b39a0b310c5aaa079cd033c90aba6749e29edcbd575) |
+| `joinTable` (seat 1) | [0xdcfaf731…6cb24](https://sepolia.etherscan.io/tx/0xdcfaf7314189b14a9a902f9c1d1c9738165d4f387a9e52958ab6276523b6cb24) |
+| `startHand` — encrypted hole deal | [0x2b25c3ca…ce5a8](https://sepolia.etherscan.io/tx/0x2b25c3cabfa628c2d5c0c2c47a2a1d3223cc1323bef34747fd11a3c2a70ce5a8) |
+| preflop: SB call | [0x9bc3764e…2ee18](https://sepolia.etherscan.io/tx/0x9bc3764e016f9405d575bce10d3541696723b81bd76bd0c88d46f0d845d2ee18) |
+| preflop: BB check — **flop dealt** | [0x46dc90f2…156094](https://sepolia.etherscan.io/tx/0x46dc90f2f487b5f5f5a7c546e896f7a7558836bdd7724ba0179ae4364e156094) |
+| flop: check | [0xa2fd5138…f26ce66](https://sepolia.etherscan.io/tx/0xa2fd51382c5cc353169d1d39506d4ffe60442413863965b0b162a9e59f26ce66) |
+| flop: check — **turn dealt** | [0xf2b54f89…d8ffca](https://sepolia.etherscan.io/tx/0xf2b54f897cc88be2298d1d455d8df82f890c7117dffdb2a8a14d2f42d0d8ffca) |
+| turn: check | [0x616be379…328a04c](https://sepolia.etherscan.io/tx/0x616be379adf5452824065ddafe9a41023958b38bf3ccca7f8ec2b1332328a04c) |
+| turn: check — **river dealt** | [0x148a745d…2b2d2873](https://sepolia.etherscan.io/tx/0x148a745d75d5f4df1386387af302457141261929fe39ed6de8c501ca8b2d2873) |
+| river: check | [0xcfbca760…5267ceb2](https://sepolia.etherscan.io/tx/0xcfbca760fc07ac885481dc92b8abb25146781ff92643a1256698fef75267ceb2) |
+| river: check — **showdown opened** | [0x48267dbb…fcba1db3](https://sepolia.etherscan.io/tx/0x48267dbbcc4d1121adead48cce4033181eb5a595556319771a582a0bfcba1db3) |
+| `showdown` — KMS-signed reveal, pot settled | [0x2dcd6a1f…da9af8d](https://sepolia.etherscan.io/tx/0x2dcd6a1fa3607087aa330a0843a60002dbd374ff5b980638a6558715eda9af8d) |
+
+The full record (handles, clear values, winner, pot, tx map) is in [`contracts/deployments/sepolia-round.json`](contracts/deployments/sepolia-round.json).
 
 Web:
 

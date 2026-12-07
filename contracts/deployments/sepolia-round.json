@@ -1,0 +1,58 @@
+{
+  "contract": "0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1",
+  "handNo": 1,
+  "winner": 2,
+  "pot": 20,
+  "cards": [
+    1,
+    31,
+    0,
+    14,
+    48,
+    46,
+    2,
+    22,
+    27
+  ],
+  "cardLabels": [
+    "3s",
+    "7d",
+    "2s",
+    "3h",
+    "Jc",
+    "9c",
+    "4s",
+    "Jh",
+    "3d"
+  ],
+  "handles": [
+    "0x32d42ba992e2a416255d79cbc9c4beebebaa5d0ab9ff0000000000aa36a70200",
+    "0xb1403c11f80fe0f231e62c2f03096c7e27b56c1125ff0000000000aa36a70200",
+    "0xc614cc073eb96eb9de2213acbc0f4617d18f02a1a5ff0000000000aa36a70200",
+    "0xc854902efefab94f890e7f222ccb2cb0f78988a675ff0000000000aa36a70200",
+    "0xcaa8c3fde8675181529e0f4c81d069ccd7c79e40daff0000000000aa36a70200",
+    "0x548386fbe8786e4427e30764e1730bd13ef03b65f6ff0000000000aa36a70200",
+    "0x9c85fb87578f163001e666f0d66320eaedd309de48ff0000000000aa36a70200",
+    "0x90455d595385755fe0bd729c5a8b3c6cd2cea27eb2ff0000000000aa36a70200",
+    "0x6238c0f51d5dc354d3c437cbe5cfb8c6e6134cb487ff0000000000aa36a70200"
+  ],
+  "stacks": [
+    500,
+    500
+  ],
+  "txs": {
+    "createTable": "0xf0beacecddf6867ec0a63b39a0b310c5aaa079cd033c90aba6749e29edcbd575",
+    "joinTable": "0xdcfaf7314189b14a9a902f9c1d1c9738165d4f387a9e52958ab6276523b6cb24",
+    "startHand": "0x2b25c3cabfa628c2d5c0c2c47a2a1d3223cc1323bef34747fd11a3c2a70ce5a8",
+    "act_0_1": "0x9bc3764e016f9405d575bce10d3541696723b81bd76bd0c88d46f0d845d2ee18",
+    "act_1_2": "0x46dc90f2f487b5f5f5a7c546e896f7a7558836bdd7724ba0179ae4364e156094",
+    "act_1_3": "0xa2fd51382c5cc353169d1d39506d4ffe60442413863965b0b162a9e59f26ce66",
+    "act_0_4": "0xf2b54f897cc88be2298d1d455d8df82f890c7117dffdb2a8a14d2f42d0d8ffca",
+    "act_1_5": "0x616be379adf5452824065ddafe9a41023958b38bf3ccca7f8ec2b1332328a04c",
+    "act_0_6": "0x148a745d75d5f4df1386387af302457141261929fe39ed6de8c501ca8b2d2873",
+    "act_1_7": "0xcfbca760fc07ac885481dc92b8abb25146781ff92643a1256698fef75267ceb2",
+    "act_0_8": "0x48267dbbcc4d1121adead48cce4033181eb5a595556319771a582a0bfcba1db3",
+    "showdown": "0x2dcd6a1fa3607087aa330a0843a60002dbd374ff5b980638a6558715eda9af8d"
+  },
+  "playedAt": "2026-12-07T16:10:40.175Z"
+}

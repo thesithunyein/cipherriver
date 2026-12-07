@@ -14,6 +14,7 @@ contracts/coverage.json
 contracts/fhevmTemp/
 
 # env & secrets
+contracts/.sepolia-player.json
 .env
 .env.*
 !.env.example
