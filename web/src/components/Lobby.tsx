@@ -7,6 +7,14 @@ function LockIcon() {
   );
 }
 
+function SpadeGlyph({ width = 16, height = 16 }: { width?: number; height?: number }) {
+  return (
+    <svg width={width} height={height} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2.4c-2.6 3.5-7.6 6-7.6 10.1 0 2.2 1.8 4 4 4 .95 0 1.85-.34 2.55-.95-.28 1.9-1 3.45-2.45 5h7c-1.45-1.55-2.17-3.1-2.45-5 .7.61 1.6.95 2.55.95 2.2 0 4-1.8 4-4 0-4.1-5-6.6-7.6-10.1z" />
+    </svg>
+  );
+}
+
 function ShuffleIcon() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -57,12 +65,15 @@ export default function Lobby({ onStart }: Props) {
 
       <main className="lobby">
         <div className="fan" aria-hidden="true">
+          <span className="fan-felt" />
           <div className="fan-card fan-back">
             <LockIcon />
           </div>
           <div className="fan-card fan-face">
             <span className="fan-rank">A</span>
-            <span className="fan-suit">&#9824;</span>
+            <span className="fan-suit">
+              <SpadeGlyph />
+            </span>
           </div>
           <div className="fan-card fan-cipher">
             <LockIcon />

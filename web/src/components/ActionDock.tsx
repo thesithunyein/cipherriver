@@ -69,7 +69,7 @@ export default function ActionDock({ game, dispatch }: Props) {
           />
           <span className="raise-amount">{sliderValue}</span>
           <button
-            className="btn btn-coral btn-compact"
+            className="btn btn-gold btn-compact"
             onClick={() => {
               dispatch({ type: 'ACT', act: 'raise', raiseTo: sliderValue });
               setRaiseOpen(false);
@@ -83,7 +83,10 @@ export default function ActionDock({ game, dispatch }: Props) {
         </div>
       )}
 
-      <div className="dock-hint">{hint}</div>
+      <div className={`dock-hint ${yourTurn ? 'dock-hint-yours' : ''}`}>
+        {yourTurn && <span className="turn-chip">Your turn</span>}
+        <span>{hint}</span>
+      </div>
 
       <div className="dock-actions">
         {settled ? (
@@ -106,11 +109,11 @@ export default function ActionDock({ game, dispatch }: Props) {
             >
               {toCall === 0 ? 'Check' : `Call ${callAmount}`}
             </button>
-            <button className="btn btn-coral" disabled={!canRaise} onClick={openRaise}>
+            <button className="btn btn-gold" disabled={!canRaise} onClick={openRaise}>
               Raise
             </button>
             <button
-              className="btn btn-gold"
+              className="btn btn-ink"
               disabled={!yourTurn || stack === 0}
               onClick={() => dispatch({ type: 'ACT', act: 'allin' })}
             >

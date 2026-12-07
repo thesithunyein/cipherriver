@@ -6,7 +6,7 @@ import type { UIAction } from '../game/engine';
 import type { GameState, HandResult } from '../game/types';
 import ActionDock from './ActionDock';
 import HandLog from './HandLog';
-import { CardBack, CipherCard, PlayingCard } from './PlayingCard';
+import { CardBack, ChipIcon, ChipStack, CipherCard, LockIcon, PlayingCard } from './PlayingCard';
 import StreetPills from './StreetPills';
 
 interface Props {
@@ -15,7 +15,8 @@ interface Props {
 }
 
 function WinnerBanner({ result }: { result: HandResult }) {
-  const title = result.winner === null ? 'Split pot' : result.winner === 0 ? 'You win' : 'RiverBot wins';
+  const title =
+    result.winner === null ? 'Split pot' : result.winner === 0 ? 'You win' : 'RiverBot wins';
   const sub =
     result.reason === 'fold'
       ? 'won by fold'
@@ -24,10 +25,27 @@ function WinnerBanner({ result }: { result: HandResult }) {
         : '';
   return (
     <div className={`winner ${result.winner === 0 ? 'winner-you' : ''}`} role="status">
-      <span className="winner-title">{title}</span>
+      <span className="winner-chips" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      <div className="winner-copy">
+        <span className="winner-title">{title}</span>
+        {sub && <span className="winner-sub">{sub}</span>}
+      </div>
       <span className="winner-amount">{result.amount}</span>
-      {sub && <span className="winner-sub">{sub}</span>}
     </div>
+  );
+}
+
+function BetPill({ amount }: { amount: number }) {
+  if (amount <= 0) return null;
+  return (
+    <span className="bet-pill">
+      <ChipIcon size={11} />
+      {amount}
+    </span>
   );
 }
 
@@ -47,6 +65,7 @@ export default function TableScreen({ game, dispatch }: Props) {
   const board = visibleBoard(game);
   const youActive = game.turn === 0 && !settled;
   const seed = game.handNo * 7919;
+  const pot = potTotal(game);
 
   return (
     <div className="screen">
@@ -87,16 +106,28 @@ export default function TableScreen({ game, dispatch }: Props) {
 
       <main className="table-main">
         <section className="table-stage">
-          {spectator && (
+          {spectator && !settled && (
             <div className="spectator-note">
-              Live hand &mdash; both players&rsquo; hole cards are FHE ciphertexts. Only the owner
-              holds the decryption grant.
+              <LockIcon size={13} />
+              <span>
+                <b>What the chain sees</b> &mdash; every card is an euint8 ciphertext handle.
+                Decryption is ACL-gated to its owner.
+              </span>
+            </div>
+          )}
+
+          {settled && game.result && (
+            <div className="winner-row">
+              <WinnerBanner result={game.result} />
             </div>
           )}
 
           <div className="table-wrap">
-            <div className="felt">
+            <div className={`felt ${cipher ? 'chain' : ''} ${youActive ? 'mine' : ''}`}>
               <span className="felt-mark" aria-hidden="true">CIPHERRIVER</span>
+              <span className="chain-tag" aria-hidden="true">
+                euint8[9] &middot; fhevm &middot; acl
+              </span>
 
               <div className={`seat seat-top ${botTurn ? 'seat-active' : ''}`}>
                 <div className="seat-line">
@@ -104,29 +135,33 @@ export default function TableScreen({ game, dispatch }: Props) {
                   <div className="seat-meta">
                     <span className="seat-name">RiverBot</span>
                     <span className="seat-stack">
-                      <i className="chip-dot" />
+                      <ChipIcon size={12} />
                       {game.players[1].stack}
                     </span>
                   </div>
+                  <BetPill amount={game.players[1].committed} />
                 </div>
                 <div className="hole-cards opp-cards">
-                  {game.players[1].hole.map((card) =>
-                    revealed ? (
-                      <PlayingCard key={card.id} card={card} size="opp" />
-                    ) : cipher ? (
-                      <CipherCard key={card.id} handle={cipherHandle(card, seed)} size="opp" />
-                    ) : (
-                      <CardBack key={card.id} size="opp" />
-                    ),
-                  )}
+                  {game.players[1].hole.map((card, i) => (
+                    <div key={card.id} className={`card-tilt ${i === 0 ? 'tilt-r' : 'tilt-l'}`}>
+                      {revealed ? (
+                        <PlayingCard card={card} size="opp" />
+                      ) : cipher ? (
+                        <CipherCard handle={cipherHandle(card, seed)} size="opp" />
+                      ) : (
+                        <CardBack size="opp" />
+                      )}
+                    </div>
+                  ))}
                 </div>
                 {botTurn && <span className="thinking">thinking&hellip;</span>}
               </div>
 
               <div className="table-center">
-                <div className="pot">
-                  <span className="pot-chips" aria-hidden="true" />
-                  <span>Pot {potTotal(game)}</span>
+                <div className="pot" key={pot} aria-live="polite">
+                  <ChipStack />
+                  <span className="pot-label">Pot</span>
+                  <b className="pot-num">{pot}</b>
                 </div>
                 <div className="board">
                   {Array.from({ length: 5 }).map((_, i) => {
@@ -135,30 +170,35 @@ export default function TableScreen({ game, dispatch }: Props) {
                     return <PlayingCard key={card.id} card={card} size="board" />;
                   })}
                 </div>
-                {settled && game.result && <WinnerBanner result={game.result} />}
               </div>
 
               <div className={`seat seat-bottom ${youActive ? 'seat-active' : ''}`}>
                 <div className="hole-cards me-cards">
-                  {game.players[0].hole.map((card) =>
-                    cipher ? (
-                      <CipherCard key={card.id} handle={cipherHandle(card, seed)} size="hole" />
-                    ) : (
-                      <PlayingCard key={card.id} card={card} size="hole" />
-                    ),
-                  )}
+                  {game.players[0].hole.map((card, i) => (
+                    <div key={card.id} className={`card-tilt ${i === 0 ? 'tilt-l' : 'tilt-r'}`}>
+                      {cipher ? (
+                        <CipherCard handle={cipherHandle(card, seed)} size="hole" />
+                      ) : (
+                        <PlayingCard card={card} size="hole" />
+                      )}
+                    </div>
+                  ))}
                 </div>
                 <div className="seat-line">
                   <div className="avatar you">Y</div>
                   <div className="seat-meta">
                     <span className="seat-name">
-                      You{youActive && <span className="turn-dot" aria-label="Your turn" />}
+                      You
+                      {youActive && (
+                        <span className="turn-dot" aria-label="Your turn" title="Your turn" />
+                      )}
                     </span>
                     <span className="seat-stack">
-                      <i className="chip-dot" />
+                      <ChipIcon size={12} />
                       {game.players[0].stack}
                     </span>
                   </div>
+                  <BetPill amount={game.players[0].committed} />
                 </div>
               </div>
             </div>
