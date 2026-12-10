@@ -717,87 +717,156 @@
     },
   };
 
-  // --- Synthesized Casino Lounge Background Music (Dm9 - G13 - Cmaj9 - A7) ---
-  const LOUNGE_CHORDS = [
-    { bass: 73.42, pad: [293.66, 349.23, 440.00, 523.25] }, // Dm9
-    { bass: 98.00, pad: [246.94, 329.63, 392.00, 440.00] }, // G13
-    { bass: 65.41, pad: [261.63, 329.63, 392.00, 493.88] }, // Cmaj9
-    { bass: 55.00, pad: [220.00, 277.18, 329.63, 392.00] }, // A7
-  ];
+  // --- Background music: "Midnight Lo-fi", synthesized live with Web Audio ---
+  // Jazzy 9th chords on soft keys, sub bass, lazy swung drums and a light vinyl crackle.
+  const LOFI = {
+    barSec: (60 / 74) * 4,
+    chords: [
+      { bass: 50, notes: [62, 65, 69, 72, 76] }, // Dm9
+      { bass: 43, notes: [59, 62, 65, 69, 71] }, // G13
+      { bass: 48, notes: [60, 64, 67, 71, 74] }, // Cmaj9
+      { bass: 45, notes: [60, 64, 67, 69, 71] }, // Am9
+    ],
+  };
+  const midiHz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  let musicOut = null;
+  let nextBarTime = 0;
 
-  function playLoungeBar() {
+  function musicBus(ctx) {
+    if (musicOut) return musicOut;
+    const out = ctx.createGain();
+    out.gain.value = 0.3;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.ratio.value = 3;
+    const verb = ctx.createConvolver();
+    const ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 2.2), ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const x = ir.getChannelData(ch);
+      for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3);
+    }
+    verb.buffer = ir;
+    const wet = ctx.createGain();
+    wet.gain.value = 0.22;
+    out.connect(comp);
+    out.connect(verb);
+    verb.connect(wet);
+    wet.connect(comp);
+    comp.connect(ctx.destination);
+    musicOut = out;
+    return out;
+  }
+
+  function lofiVoice(ctx, out, type, freq, t, dur, vol, attack, cutoff, detune) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    if (detune) o.detune.setValueAtTime(detune, t);
+    let node = o;
+    if (cutoff) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.setValueAtTime(cutoff, t);
+      o.connect(f);
+      node = f;
+    }
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vol, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    node.connect(g);
+    g.connect(out);
+    o.start(t);
+    o.stop(t + dur + 0.05);
+  }
+
+  function lofiKick(ctx, out, t, vol) {
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.12);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+    o.connect(g);
+    g.connect(out);
+    o.start(t);
+    o.stop(t + 0.35);
+  }
+
+  function lofiNoise(ctx, out, t, type, freq, q, vol, dur) {
+    if (!noiseBuffer) return;
+    const src = ctx.createBufferSource();
+    src.buffer = noiseBuffer;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.setValueAtTime(freq, t);
+    f.Q.setValueAtTime(q, t);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(out);
+    src.start(t, Math.random() * 0.25);
+    src.stop(t + dur + 0.02);
+  }
+
+  function playLofiBar(ctx, out, t) {
+    const beat = LOFI.barSec / 4;
+    const c = LOFI.chords[musicStep % LOFI.chords.length];
+    musicStep += 1;
+    // soft keys, slightly strummed, on beat 1 and the "and" of 3
+    [0, beat * 2.5].forEach((off, k) => {
+      c.notes.forEach((m, i) => lofiVoice(ctx, out, 'triangle', midiHz(m), t + off + i * 0.018, beat * 2.2, k ? 0.022 : 0.03, 0.012, 1500, i % 2 ? 6 : -6));
+    });
+    // sub bass
+    lofiVoice(ctx, out, 'sine', midiHz(c.bass), t, beat * 1.8, 0.12, 0.03);
+    lofiVoice(ctx, out, 'sine', midiHz(c.bass), t + beat * 2.5, beat * 1.2, 0.09, 0.03);
+    // lazy, swung drums
+    const sw = beat * 0.08;
+    lofiKick(ctx, out, t, 0.32);
+    lofiKick(ctx, out, t + beat * 2.5 + sw, 0.24);
+    [1, 3].forEach((b) => lofiNoise(ctx, out, t + beat * b, 'bandpass', 1900, 0.9, 0.075, 0.18));
+    for (let i = 0; i < 8; i++) lofiNoise(ctx, out, t + (beat / 2) * i + (i % 2 ? sw : 0), 'highpass', 8000, 0.7, i % 2 ? 0.012 : 0.02, 0.04);
+    // vinyl crackle
+    for (let i = 0; i < 6; i++) lofiNoise(ctx, out, t + Math.random() * LOFI.barSec, 'highpass', 3000, 0.7, 0.006 + Math.random() * 0.008, 0.008);
+  }
+
+  // Schedules bars a little ahead of time so the beat stays steady.
+  function scheduleMusic() {
     if (!musicEnabled) return;
     const ctx = getAudioCtx();
     if (!ctx) return;
-    const chord = LOUNGE_CHORDS[musicStep % LOUNGE_CHORDS.length];
-    musicStep += 1;
-    const t = ctx.currentTime;
-
-    // Warm Rhodes-style electric piano pad
-    chord.pad.forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const filter = ctx.createBiquadFilter();
-      const gain = ctx.createGain();
-      osc.type = 'triangle';
-      osc.frequency.setValueAtTime(freq, t + i * 0.03);
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(1100, t);
-      gain.gain.setValueAtTime(0.0001, t + i * 0.03);
-      gain.gain.linearRampToValueAtTime(0.016, t + i * 0.03 + 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.85);
-      osc.connect(filter);
-      filter.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t + i * 0.03);
-      osc.stop(t + 2.95);
-    });
-
-    // Walking upright bass notes (beat 1 & beat 3)
-    [0, 1.5].forEach((offset, idx) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(idx === 0 ? chord.bass : chord.bass * 1.5, t + offset);
-      gain.gain.setValueAtTime(0.0001, t + offset);
-      gain.gain.linearRampToValueAtTime(0.032, t + offset + 0.04);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 1.1);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(t + offset);
-      osc.stop(t + offset + 1.15);
-    });
-
-    // Subtle brushed hi-hat groove
-    if (noiseBuffer) {
-      [0.75, 1.5, 2.25].forEach((offset) => {
-        const src = ctx.createBufferSource();
-        src.buffer = noiseBuffer;
-        const hp = ctx.createBiquadFilter();
-        hp.type = 'highpass';
-        hp.frequency.setValueAtTime(6500, t + offset);
-        const gain = ctx.createGain();
-        gain.gain.setValueAtTime(0.0001, t + offset);
-        gain.gain.linearRampToValueAtTime(0.009, t + offset + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t + offset + 0.07);
-        src.connect(hp);
-        hp.connect(gain);
-        gain.connect(ctx.destination);
-        src.start(t + offset);
-        src.stop(t + offset + 0.08);
-      });
+    const out = musicBus(ctx);
+    if (nextBarTime < ctx.currentTime) nextBarTime = ctx.currentTime + 0.08;
+    while (nextBarTime < ctx.currentTime + 0.6) {
+      playLofiBar(ctx, out, nextBarTime);
+      nextBarTime += LOFI.barSec;
     }
   }
 
   function startBgMusic() {
     if (!musicEnabled || musicTimer) return;
-    playLoungeBar();
-    musicTimer = setInterval(playLoungeBar, 3000);
+    nextBarTime = 0;
+    scheduleMusic();
+    musicTimer = setInterval(scheduleMusic, 200);
   }
 
   function stopBgMusic() {
     if (musicTimer) {
       clearInterval(musicTimer);
       musicTimer = null;
+    }
+    // fade out whatever is already scheduled, then drop the bus
+    if (musicOut && audioCtx) {
+      const out = musicOut;
+      musicOut = null;
+      const t = audioCtx.currentTime;
+      out.gain.cancelScheduledValues(t);
+      out.gain.setValueAtTime(out.gain.value, t);
+      out.gain.linearRampToValueAtTime(0, t + 0.3);
+      setTimeout(() => out.disconnect(), 400);
     }
   }
 
