@@ -4,7 +4,7 @@ Confidential heads-up Texas Hold'em on Zama FHEVM. Your hole cards are encrypted
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
-**Judges, try this first:** open the [live table](https://cipherriver.vercel.app/), press **Play on Sepolia**, and pick **Play RiverBot**. With a Sepolia wallet you get your own table: your hole cards arrive as ciphertexts, one signature lets the Zama KMS re-encrypt them for you alone, the board opens street by street, and the showdown pays out only after the contract checks the KMS proof. Then press **Verify** to see every handle, transaction and proof for the hand, and re-decrypt it yourself. No wallet? Practice mode plays the same rules locally, and `npm test` in `contracts/` runs the full encrypted flow (18 tests).
+**Judges, try this first:** open the [live table](https://cipherriver.sithunyein.com/), press **Play on Sepolia**, and pick **Play RiverBot**. With a Sepolia wallet you get your own table: your hole cards arrive as ciphertexts, one signature lets the Zama KMS re-encrypt them for you alone, the board opens street by street, and the showdown pays out only after the contract checks the KMS proof. Then press **Verify** to see every handle, transaction and proof for the hand, and re-decrypt it yourself. No wallet? Practice mode plays the same rules locally, and `npm test` in `contracts/` runs the full encrypted flow (18 tests).
 
 ## The problem
 
@@ -62,7 +62,7 @@ Best-five-of-seven is evaluated on-chain in plaintext after the showdown reveal:
 
 ## Playing on Sepolia
 
-**Live:** https://cipherriver.vercel.app/ (mirror: https://thesithunyein.github.io/cipherriver/). `site/` is static: no build step.
+**Live:** https://cipherriver.sithunyein.com/ (mirrors: https://cipherriver.vercel.app/ and https://thesithunyein.github.io/cipherriver/). `site/` is static: no build step.
 
 Press **Play on Sepolia**:
 
