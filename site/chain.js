@@ -129,10 +129,10 @@ function miniCard(id, size = "md") {
 }
 
 const sectionTitle = (t) => `<h3 class="text-[10px] font-bold uppercase tracking-wider text-white/50">${t}</h3>`;
-const statTile = (label, value, cls = "text-white") =>
-  `<div class="py-2 px-2 rounded-xl bg-black/30 border border-white/10 text-center min-w-0"><div class="text-[10px] text-white/50 uppercase tracking-wider">${label}</div><div class="text-sm font-extrabold mt-0.5 tabular-nums truncate ${cls}">${value}</div></div>`;
-const rankRow = (n, title, right, numCls = "text-rose-400") =>
-  `<div class="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-white/[0.04]"><div class="flex items-center gap-2 min-w-0"><span class="w-4 shrink-0 text-[10px] font-bold ${numCls}">${n}</span><span class="font-semibold text-white truncate">${title}</span></div><span class="text-[11px] font-mono text-white/70 shrink-0">${right}</span></div>`;
+const statTile = (label, value, cls = "text-white", icon = "") =>
+  `<div class="py-2 px-2 rounded-xl bg-black/30 border border-white/10 text-center min-w-0"><div class="flex items-center justify-center gap-1 text-[10px] text-white/50 uppercase tracking-wider">${icon ? `<span class="w-3 h-3 text-white/45">${icon}</span>` : ""}${label}</div><div class="text-sm font-extrabold mt-0.5 tabular-nums truncate ${cls}">${value}</div></div>`;
+const rankRow = (n, title, right, numCls = "text-rose-400", icon = "") =>
+  `<div class="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-white/[0.04]"><div class="flex items-center gap-2 min-w-0">${icon ? `<span class="w-6 h-6 shrink-0 rounded-md bg-black/30 border border-white/10 flex items-center justify-center ${numCls}"><span class="w-3.5 h-3.5">${icon}</span></span>` : `<span class="w-4 shrink-0 text-[10px] font-bold ${numCls}">${n}</span>`}<span class="font-semibold text-white truncate">${title}</span></div><span class="text-[11px] font-mono text-white/70 shrink-0">${right}</span></div>`;
 
 function mountUI() {
   document.body.insertAdjacentHTML(
@@ -1190,15 +1190,28 @@ function closeModal() {
   document.getElementById("chain-modal").classList.add("hidden");
 }
 
+const svg = (body, fill = false) =>
+  `<svg viewBox="0 0 24 24" class="w-full h-full" fill="${fill ? "currentColor" : "none"}" stroke="${fill ? "none" : "currentColor"}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const ICONS = {
-  bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/></svg>`,
-  friend: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.5a5 5 0 0 1 2.5 4.5"/></svg>`,
-  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>`,
-  eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
-  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>`,
-  link: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>`,
-  arrow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
-  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
+  bot: svg('<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4"/><circle cx="12" cy="3.5" r="1"/><path d="M9 13h.01M15 13h.01M9.5 16.5h5"/><path d="M2 13v3M22 13v3"/>'),
+  friend: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.5a5 5 0 0 1 2.5 4.5"/>'),
+  resume: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M10 9l5 3-5 3z" fill="currentColor"/>'),
+  join: svg('<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="M10 17l5-5-5-5M15 12H3"/>'),
+  leave: svg('<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/>'),
+  link: svg('<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>'),
+  wallet: svg('<path d="M3 7a2 2 0 0 1 2-2h13v4"/><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M16 13.5h2"/>'),
+  network: svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>'),
+  eth: svg('<path d="M12 2l6 10-6 3.5L6 12z"/><path d="M6 13.5l6 8.5 6-8.5-6 3.5z"/>'),
+  lock: svg('<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>'),
+  eye: svg('<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>'),
+  shield: svg('<path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/>'),
+  gas: svg('<path d="M4 21V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v16"/><path d="M3 21h13M7 8h5"/><path d="M15 10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V8l-3-3"/>'),
+  table: svg('<rect x="2.5" y="6" width="19" height="12" rx="6"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>'),
+  progress: svg('<path d="M12 3a9 9 0 1 1-9 9"/><path d="M12 7v5l3 2"/>'),
+  pot: svg('<ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7"/><path d="M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>'),
+  cards: svg('<rect x="3" y="5" width="12" height="16" rx="2"/><path d="M9 3h10a2 2 0 0 1 2 2v13"/>'),
+  close: svg('<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>'),
+  arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
 };
 
 function modalHeader(title) {
@@ -1212,11 +1225,14 @@ function modalHeader(title) {
 }
 
 // Big choice buttons, styled like the table's Raise and preset buttons.
-function choice({ act, title, sub, right, primary = false, extra = "" }) {
+function choice({ act, title, sub, right, icon, primary = false, extra = "" }) {
   const cls = primary ? "btn-crimson text-white" : "bg-black/35 hover:bg-black/55 border border-white/10 text-white";
-  return `<button data-act="${act}" ${extra} class="${cls} w-full px-4 py-3 rounded-xl transition flex items-center justify-between gap-3 text-left">
-    <span class="min-w-0"><span class="block text-sm font-bold leading-tight">${title}</span><span class="block text-[11px] ${primary ? "text-white/85" : "text-white/55"} mt-0.5 leading-snug">${sub}</span></span>
+  const tile = primary ? "bg-white/15 text-white" : "bg-black/30 border border-white/10 text-emerald-300";
+  return `<button data-act="${act}" ${extra} class="${cls} group w-full px-3.5 py-3 rounded-xl transition flex items-center gap-3 text-left">
+    ${icon ? `<span class="w-10 h-10 shrink-0 rounded-lg ${tile} flex items-center justify-center"><span class="w-5 h-5">${icon}</span></span>` : ""}
+    <span class="flex-1 min-w-0"><span class="block text-sm font-bold leading-tight">${title}</span><span class="block text-[11px] ${primary ? "text-white/85" : "text-white/55"} mt-0.5 leading-snug">${sub}</span></span>
     ${right ? `<span class="shrink-0 text-right text-[11px] font-semibold tabular-nums ${primary ? "text-white/90" : "text-white/70"}">${right}</span>` : ""}
+    <span class="w-4 h-4 shrink-0 ${primary ? "text-white/80" : "text-white/35"} group-hover:translate-x-0.5 transition">${ICONS.arrow}</span>
   </button>`;
 }
 
@@ -1280,15 +1296,15 @@ function renderModal() {
   const low = balEth != null && needEth != null && balEth < needEth;
 
   if (!snap.wallet) {
-    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", "None", "text-white/60")}${statTile("Network", "Sepolia")}${statTile("Balance", "—", "text-white/60")}</div>
+    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", "None", "text-white/60", ICONS.wallet)}${statTile("Network", "Sepolia", "text-white", ICONS.network)}${statTile("Balance", "—", "text-white/60", ICONS.eth)}</div>
       <div class="rounded-xl bg-black/45 border border-white/15 p-3 flex items-center justify-between gap-3">
         <span class="text-white/80 leading-snug">Install MetaMask, switch to Sepolia and grab free test ETH.</span>
         <span class="flex gap-1.5 shrink-0"><a href="https://metamask.io/download/" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-white/10 font-semibold text-white">Wallet ↗</a><a href="${FAUCET_URL}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-white/10 font-semibold text-white">Faucet ↗</a></span>
       </div>`;
   } else if (!snap.connected) {
-    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", `<button data-act="connect" class="text-emerald-300 hover:text-emerald-200">Connect</button>`)}${statTile("Network", "Sepolia")}${statTile("Balance", "—", "text-white/60")}</div>`;
+    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", `<button data-act="connect" class="text-emerald-300 hover:text-emerald-200">Connect</button>`, "text-white", ICONS.wallet)}${statTile("Network", "Sepolia", "text-white", ICONS.network)}${statTile("Balance", "—", "text-white/60", ICONS.eth)}</div>`;
   } else {
-    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", short(snap.addr, 5, 3))}${statTile("Network", snap.chainOk ? "Sepolia" : "Switch", snap.chainOk ? "text-white" : "text-amber-300")}${statTile("Balance", balEth.toFixed(3), low ? "text-amber-300" : "text-white")}</div>`;
+    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", short(snap.addr, 5, 3), "text-white", ICONS.wallet)}${statTile("Network", snap.chainOk ? "Sepolia" : "Switch", snap.chainOk ? "text-white" : "text-amber-300", ICONS.network)}${statTile("Balance", balEth.toFixed(3), low ? "text-amber-300" : "text-white", ICONS.eth)}</div>`;
     if (low) html += `<div class="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-amber-100 flex items-center justify-between gap-2"><span>You need about ${needEth.toFixed(3)} Sepolia ETH to play RiverBot.</span><a class="underline font-semibold shrink-0" href="${FAUCET_URL}" target="_blank" rel="noopener">Faucet ↗</a></div>`;
   }
 
@@ -1297,25 +1313,25 @@ function renderModal() {
     const linked = Number(params.get("table")) || null;
     const last = store("cr.lastTable");
     const lastId = last && last.startsWith(S.lobby.address + ":") ? Number(last.split(":")[1]) : null;
-    const gas = fund != null ? `≈ ${Number(ethers.formatEther(fund)).toFixed(3)} ETH` : "";
+    const gas = fund != null ? `<span class="inline-flex items-center gap-1"><span class="w-3 h-3">${ICONS.gas}</span>≈ ${Number(ethers.formatEther(fund)).toFixed(3)} ETH</span>` : "";
     html += `<div class="space-y-2">`;
     if (CR.mode === "chain" && S.tableId) {
-      html += choice({ act: "invite", title: `Table #${S.tableId}`, sub: "Copy the invite link for this table", right: "Copy" });
-      html += choice({ act: "leave", title: "Leave Table", sub: S.bot ? "RiverBot returns its leftover gas to you" : "Back to practice mode", right: "Exit" });
+      html += choice({ act: "invite", icon: ICONS.link, title: `Table #${S.tableId}`, sub: "Copy the invite link for this table", right: "Copy" });
+      html += choice({ act: "leave", icon: ICONS.leave, title: "Leave Table", sub: S.bot ? "RiverBot returns its leftover gas to you" : "Back to practice mode", right: "Exit" });
     } else {
-      if (linked) html += choice({ act: "join", title: `Join Table #${linked}`, sub: "Take the open seat, or resume if you are seated", right: "Invite", primary: true, extra: `data-table="${linked}"` });
-      html += choice({ act: "bot", title: "Play RiverBot", sub: "Your own table · bot calls every bet, never peeks", right: gas ? `${gas}<br><span class="opacity-70 font-medium">gas · refundable</span>` : "", primary: !linked });
-      html += choice({ act: "friend", title: "Play a Friend", sub: "Share a link · each decrypts only their own cards", right: "1 confirm" });
-      if (lastId && lastId !== linked) html += choice({ act: "join", title: `Resume Table #${lastId}`, sub: "Pick up where you left off", right: "Resume", extra: `data-table="${lastId}"` });
+      if (linked) html += choice({ act: "join", icon: ICONS.join, title: `Join Table #${linked}`, sub: "Take the open seat, or resume if you are seated", right: "Invite", primary: true, extra: `data-table="${linked}"` });
+      html += choice({ act: "bot", icon: ICONS.bot, title: "Play RiverBot", sub: "Your own table · bot calls every bet, never peeks", right: gas ? `${gas}<br><span class="opacity-70 font-medium">gas · refundable</span>` : "", primary: !linked });
+      html += choice({ act: "friend", icon: ICONS.friend, title: "Play a Friend", sub: "Share a link · each decrypts only their own cards", right: "1 confirm" });
+      if (lastId && lastId !== linked) html += choice({ act: "join", icon: ICONS.resume, title: `Resume Table #${lastId}`, sub: "Pick up where you left off", right: "Resume", extra: `data-table="${lastId}"` });
     }
     html += `</div>`;
   }
 
   html += `<div class="space-y-1.5">
     ${sectionTitle("How it stays fair")}
-    ${rankRow(1, "Encrypted deal", "FHE.randEuint8")}
-    ${rankRow(2, "Only you see your cards", "ACL · your wallet")}
-    ${rankRow(3, "Proven showdown", "KMS proof check")}
+    ${rankRow(1, "Encrypted deal", "FHE.randEuint8", "text-rose-400", ICONS.lock)}
+    ${rankRow(2, "Only you see your cards", "ACL · your wallet", "text-rose-400", ICONS.eye)}
+    ${rankRow(3, "Proven showdown", "KMS proof check", "text-rose-400", ICONS.shield)}
   </div>`;
 
   html += `<div class="pt-2 border-t border-white/10 flex flex-wrap items-center justify-center gap-3 text-[11px] text-white/65">
@@ -1332,7 +1348,7 @@ function setupHTML() {
   const title = st.done ? (st.kind === "bot" ? "You're In · Good Luck" : "Table Open") : st.kind === "bot" ? "Setting Up Your Table" : "Opening Your Table";
   let html = modalHeader(title) + `<div class="p-4 space-y-3.5 text-xs text-slate-200">`;
   const doneCount = steps.filter(([id]) => st.status[id] === "done").length;
-  html += `<div class="grid grid-cols-3 gap-2">${statTile("Table", S.tableId ? `#${S.tableId}` : "—")}${statTile("Network", "Sepolia")}${statTile("Progress", `${doneCount} / ${steps.length}`, st.error ? "text-rose-300" : doneCount === steps.length ? "text-emerald-300" : "text-white")}</div>`;
+  html += `<div class="grid grid-cols-3 gap-2">${statTile("Table", S.tableId ? `#${S.tableId}` : "—", "text-white", ICONS.table)}${statTile("Network", "Sepolia", "text-white", ICONS.network)}${statTile("Progress", `${doneCount} / ${steps.length}`, st.error ? "text-rose-300" : doneCount === steps.length ? "text-emerald-300" : "text-white", ICONS.progress)}</div>`;
   html += `<div class="space-y-1.5">`;
   steps.forEach(([id, label, hint], i) => {
     const state = st.status[id] || "todo";
@@ -1345,13 +1361,19 @@ function setupHTML() {
             ? `<span class="w-5 h-5 rounded-full bg-[#e31b2f] text-white flex items-center justify-center text-[10px] font-black shrink-0">!</span>`
             : `<span class="w-5 h-5 rounded-full bg-black/30 border border-white/10 text-rose-400 flex items-center justify-center text-[10px] font-bold shrink-0">${i + 1}</span>`;
     const hash = st.hash[id];
-    const sub = state === "active" && /Wallet/.test(hint) ? "Confirm in your wallet…" : hint;
+    const sub = (/Wallet/.test(hint) ? `<span class="inline-block w-3 h-3 align-[-2px] mr-1">${ICONS.wallet}</span>` : `<span class="inline-block w-3 h-3 align-[-2px] mr-1">${ICONS.bot}</span>`) + (state === "active" && /Wallet/.test(hint) ? "Confirm in your wallet…" : hint);
     html += `<div class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg ${state === "active" ? "bg-white/[0.08] ring-1 ring-white/15" : "bg-white/[0.04]"}">
       <div class="flex items-center gap-2.5 min-w-0">${badge}<div class="min-w-0"><div class="font-semibold ${state === "todo" ? "text-white/50" : "text-white"}">${label}</div><div class="text-[10.5px] ${state === "active" ? "text-amber-200" : "text-white/45"}">${sub}</div></div></div>
       ${hash ? `<span class="text-[11px] shrink-0">${txLink(hash, "tx ↗")}</span>` : ""}
     </div>`;
   });
   html += `</div>`;
+  if (st.status.fund === "active") {
+    html += `<div class="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 text-amber-100 leading-snug flex gap-2.5"><span class="w-4 h-4 shrink-0 mt-0.5">${ICONS.shield}</span><span>MetaMask may warn that this is a <b>new address</b>. That is expected: RiverBot is a fresh wallet created in this browser just now, and it returns its leftover ETH when you leave.</span></div>`;
+  }
+  if (st.status.decrypt === "active") {
+    html += `<div class="rounded-xl bg-black/30 border border-white/10 px-3 py-2.5 text-white/75 leading-snug flex gap-2.5"><span class="w-4 h-4 shrink-0 mt-0.5 text-emerald-300">${ICONS.eye}</span><span>This signature costs no gas. It lets the Zama KMS re-encrypt your two cards so only your browser can read them.</span></div>`;
+  }
   if (st.note) html += `<div class="rounded-xl bg-black/30 border border-white/10 px-3 py-2 font-mono text-[11px] text-emerald-200 break-all">${esc(st.note)}</div>`;
   if (st.error) {
     html += `<div class="rounded-xl bg-rose-500/10 border border-rose-400/30 px-3 py-2.5 text-rose-100 leading-snug">${esc(st.error)}</div>
@@ -1475,7 +1497,7 @@ function chainVerifyHTML() {
   };
 
   const pot = h.settled?.pot ?? (isCurrent ? v.contributed[0] + v.contributed[1] : 0);
-  let html = `<div class="grid grid-cols-3 gap-2">${statTile("Table", `#${S.tableId}`)}${statTile("Hand", `#${h.handNo}`)}${statTile("Pot", pot)}</div>`;
+  let html = `<div class="grid grid-cols-3 gap-2">${statTile("Table", `#${S.tableId}`, "text-white", ICONS.table)}${statTile("Hand", `#${h.handNo}`, "text-white", ICONS.cards)}${statTile("Pot", pot, "text-white", ICONS.pot)}</div>`;
   html += glance(values, known);
 
   html += `<section class="space-y-1.5">${sectionTitle("1 · What was encrypted")}`;
@@ -1520,7 +1542,7 @@ function practiceVerifyHTML(ref) {
   </div>`;
   if (!ref) return html;
   const values = ref.cards;
-  html += `<div class="grid grid-cols-3 gap-2">${statTile("Table", "v1")}${statTile("Hand", `#${ref.handNo}`)}${statTile("Pot", ref.pot ?? "—")}</div>`;
+  html += `<div class="grid grid-cols-3 gap-2">${statTile("Table", "v1", "text-white", ICONS.table)}${statTile("Hand", `#${ref.handNo}`, "text-white", ICONS.cards)}${statTile("Pot", ref.pot ?? "—", "text-white", ICONS.pot)}</div>`;
   html += `<p class="text-[11px] text-white/45 px-1">Reference hand played on the v1 table ${addrLink(ref.contract)} on ${esc(String(ref.playedAt).slice(0, 10))}.</p>`;
   html += `<div class="rounded-xl bg-black/30 border border-white/10 p-3 flex items-center justify-between gap-2">
     <div class="flex flex-col items-center gap-1"><div class="flex gap-1">${miniCard(values[0])}${miniCard(values[1])}</div><div class="text-[10px] text-white/55 font-semibold">Seat 0</div></div>
