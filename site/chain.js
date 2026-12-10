@@ -344,6 +344,21 @@ async function botFundAmount() {
   return v;
 }
 
+// The public RPC balances requests over several nodes, and one can be a block behind the
+// node that confirmed our last transaction. A revert that only a stale view explains
+// (the seat we just took, the table we just filled) is retried for a few seconds.
+const LAG_REVERT = /not seated|table not full|no table/i;
+async function estimateWithLag(c, method, args) {
+  for (let i = 0; ; i++) {
+    try {
+      return await c[method].estimateGas(...args);
+    } catch (e) {
+      if (i >= 5 || !LAG_REVERT.test(errText(e))) throw e;
+      await sleep(2500);
+    }
+  }
+}
+
 // Sends one contract call and waits for it. `who` = "me" (your seat) or "bot".
 async function send(label, who, method, args) {
   const isBot = who === "bot";
@@ -358,7 +373,7 @@ async function send(label, who, method, args) {
   status(local ? `${prefix}…` : `${label}: confirm in your wallet…`, { busy: true });
   let tick = null;
   try {
-    let gas = await c[method].estimateGas(...args);
+    let gas = await estimateWithLag(c, method, args);
     gas = (gas * 13n) / 10n + 60_000n;
     if (gas > MAX_GAS) gas = MAX_GAS;
     const overrides = { gasLimit: gas };
