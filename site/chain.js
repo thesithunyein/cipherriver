@@ -147,7 +147,7 @@ function mountUI() {
   <aside id="verify-drawer" class="hidden fixed inset-y-0 right-0 w-full sm:w-[400px] bg-[#111a25]/95 border-l border-white/10 shadow-2xl backdrop-blur-md z-50 flex flex-col">
     <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
       <div class="flex items-center gap-2">
-        <img data-logo alt="" class="w-5 h-5 rounded object-cover border border-white/15" />
+        <img data-logo alt="" class="w-5 h-5 object-contain" />
         <span class="text-xs font-bold uppercase tracking-wider text-white">Verify Hand</span>
       </div>
       <button data-close="verify-drawer" class="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition" aria-label="Close">
@@ -1217,7 +1217,7 @@ const ICONS = {
 function modalHeader(title) {
   return `<div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between sticky top-0 bg-[#131e2b] z-10">
     <div class="flex items-center gap-2.5">
-      <img src="${logoSrc()}" alt="" class="w-6 h-6 rounded-md object-cover border border-white/15" />
+      <img src="${logoSrc()}" alt="" class="w-6 h-6 object-contain" />
       <h2 class="text-sm font-bold text-white tracking-tight">${title}</h2>
     </div>
     <button data-act="close" class="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition" aria-label="Close"><span class="block w-4 h-4">${ICONS.close}</span></button>
