@@ -313,6 +313,10 @@ async function send(label, who, method, args) {
     return rc;
   } catch (e) {
     console.warn(`tx failed: ${label}`, e?.error?.message || e?.info?.error?.message || e?.message, e);
+    if (who === "bot" && /not your turn|no betting|hand in progress|not showdown|revealed|execution reverted$/i.test(errText(e))) {
+      status("");
+      throw e;
+    }
     if (who === "bot" && /Not enough Sepolia/i.test(errText(e))) S.botBroke = true;
     status(`${label} failed: ${errText(e)}`, { error: true, ttl: 9000 });
     throw e;
@@ -491,12 +495,19 @@ async function botTurn() {
   const b = botSeat();
   if (b < 0 || S.busy.bot || S.botBroke) return;
   if (!(v.phase >= PHASE.Preflop && v.phase <= PHASE.River && v.turn === b)) return;
+  // Public RPC nodes can lag a block: never act twice on the same table state.
+  const key = (x) => `${x.handNo}:${x.phase}:${x.turn}:${x.contributed[0]}:${x.contributed[1]}:${x.committed[0]}:${x.committed[1]}`;
+  if (S.botActedOn === key(v)) return;
   S.busy.bot = true;
   try {
     await sleep(700);
-    const toCall = Math.max(0, v.currentBet - v.committed[b]);
-    await send(toCall === 0 ? "checks" : `calls ${Math.min(toCall, v.stacks[b])}`, "bot", "act", [S.tableId, 1, 0]);
-  } catch (_) {
+    const fresh = normalize(await S.read.tableState(S.tableId));
+    if (!(fresh.phase >= PHASE.Preflop && fresh.phase <= PHASE.River && fresh.turn === b) || S.botActedOn === key(fresh)) return;
+    const toCall = Math.max(0, fresh.currentBet - fresh.committed[b]);
+    S.botActedOn = key(fresh);
+    await send(toCall === 0 ? "checks" : `calls ${Math.min(toCall, fresh.stacks[b])}`, "bot", "act", [S.tableId, 1, 0]);
+  } catch (e) {
+    if (!/not your turn|no betting/i.test(errText(e))) S.botActedOn = null; // a real failure: allow a retry
     await sleep(3000);
   } finally {
     S.busy.bot = false;
