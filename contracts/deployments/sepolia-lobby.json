@@ -1,0 +1,10 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "contract": "CipherRiverLobby",
+  "address": "0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69",
+  "deployer": "0xEE7BEF08af4804741BD4FBD78FEE4d8cfb542bac",
+  "txHash": "0xad7e716160ca0ce3583273240015595c2b802e47d09e30578169dca5b1d3c3a1",
+  "deployBlock": 12307671,
+  "deployedAt": "2026-12-10T07:56:24.544Z"
+}
