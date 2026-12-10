@@ -1,35 +1,135 @@
-# CipherRiver
+<p align="center">
+  <img src="docs/logo.png" alt="CipherRiver logo" width="120" />
+</p>
 
-**Heads-up Texas Hold'em where your cards stay encrypted on-chain until showdown.**
-Built on Zama FHEVM · Sepolia · not audited.
+<h1 align="center">CipherRiver</h1>
 
-**Play:** https://cipherriver.sithunyein.com
+<p align="center">
+  <b>Heads-up Texas Hold'em where your cards stay encrypted on-chain until showdown.</b><br/>
+  Built on Zama FHEVM for the Zama Developer Program, Season 5: Confidential Gaming.
+</p>
+
+<p align="center">
+  <a href="https://cipherriver.sithunyein.com"><img alt="Play" src="https://img.shields.io/badge/play-cipherriver.sithunyein.com-e31b2f?style=flat-square" /></a>
+  <a href="https://github.com/thesithunyein/cipherriver/actions/workflows/test.yml"><img alt="Contract tests" src="https://img.shields.io/github/actions/workflow/status/thesithunyein/cipherriver/test.yml?branch=main&label=contract%20tests&style=flat-square" /></a>
+  <a href="https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code"><img alt="Verified on Sepolia" src="https://img.shields.io/badge/sepolia-verified-10b981?style=flat-square" /></a>
+  <img alt="Zama FHEVM" src="https://img.shields.io/badge/Zama-FHEVM-ffd208?style=flat-square" />
+  <img alt="Solidity 0.8.27" src="https://img.shields.io/badge/solidity-0.8.27-363636?style=flat-square" />
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" /></a>
+</p>
 
 ---
 
+## Contents
+
+[Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
+
+## The problem
+
+Poker is a game of hidden information, and public blockchains hide nothing. Every value in contract storage or calldata can be read by anyone, so on-chain card games end up with one of two bad designs:
+
+- **The deck is public.** Bots read the cards before you act.
+- **A server deals.** The game is only as honest as the operator, and the chain just records the results.
+
+Commit-reveal schemes help with a single secret, but poker needs a shared deck, private hands for each player, cards revealed street by street, and a showdown nobody can fake. If the state of a poker game is public, the game is broken.
+
+## What CipherRiver is
+
+A two-seat Texas Hold'em table where the dealer is Zama's FHE coprocessor:
+
+- **Encrypted deal.** Cards are drawn on-chain with `FHE.randEuint8` and stored as `euint8` ciphertexts. Duplicates are rejected while still encrypted.
+- **Private hands.** Each seat's two hole cards are ACL-granted to that player only. The opponent, other observers and RiverBot cannot decrypt them.
+- **Board revealed on time.** Flop, turn and river become publicly decryptable exactly when the betting round opens them.
+- **Proven showdown.** All nine cards are decrypted with a KMS signature bundle, and the contract runs `FHE.checkSignatures` before it evaluates hands and moves chips. A forged card reverts.
+- **Folds stay secret.** If a player folds, the pot moves and the hole cards are never revealed.
+
+Chips, bets and blinds are public, as they are in a real card room. Only card information is confidential.
+
+## Who it is for
+
+- **Players** who want to play heads-up poker on-chain without trusting a dealer, against a friend or against RiverBot, a bot wallet that runs in the browser.
+- **Developers** looking for a worked example of FHEVM patterns: encrypted randomness, per-user ACL grants, user decryption through the relayer, staged public decryption, and verifying KMS proofs on-chain.
+- **Reviewers** who want to check a hand themselves: every hand comes with its handles, transactions and proof in the **Verify** panel.
+
 ## Try it in 3 steps
 
-1. Open the site and press **Play on Sepolia → Play RiverBot** (you need a wallet with a little Sepolia ETH).
-2. Sign once to decrypt your two cards. Nobody else can read them, not even RiverBot.
-3. Play the hand. At showdown the pot pays out only after the contract checks Zama's KMS proof. Press **Verify** to see every transaction and re-decrypt the cards yourself.
+1. Open **https://cipherriver.sithunyein.com** and press **Play on Sepolia → Play RiverBot**. You need a wallet with a little Sepolia ETH.
+2. Sign once (no gas) so the Zama KMS can re-encrypt your two cards for you. Only your browser can read them.
+3. Play the hand. At showdown the pot pays out after the contract checks the KMS proof. Press **Verify** to see every transaction and re-decrypt the cards yourself.
 
-No wallet? The same table runs in **Practice** mode with a local deck.
+No wallet? The same table runs in **Practice** mode with a local deck. To play a friend, choose **Play a Friend** and send them the invite link.
 
-## Why it needs FHE
+## Architecture
 
-On a normal blockchain every value is public, so on-chain poker either leaks the deck or trusts a dealer server. CipherRiver removes the dealer: cards are dealt, held and compared as ciphertexts. If the state were public the game would break; with FHE it works.
+```mermaid
+flowchart LR
+  subgraph Browser
+    UI["Table UI<br/>site/index.html"]
+    CH["Sepolia mode<br/>site/chain.js"]
+    BOT["RiverBot<br/>throwaway wallet"]
+  end
+  W["Player wallet<br/>(MetaMask)"]
+  subgraph Sepolia
+    L["CipherRiverLobby<br/>tables, betting, settlement"]
+    ACL["FHEVM ACL"]
+  end
+  CP["Zama coprocessor<br/>FHE ops, randomness"]
+  R["Zama relayer + KMS<br/>user and public decryption"]
 
-## How a hand works
+  UI <--> CH
+  CH -->|"bets, deal"| W --> L
+  BOT -->|"deal, calls, showdown"| L
+  L -->|"randEuint8, isIn, select"| CP
+  L -->|"allow / makePubliclyDecryptable"| ACL
+  CH -->|"userDecrypt (signed)"| R
+  CH -->|"publicDecrypt"| R
+  R -->|"clear values + KMS proof"| CH
+  CH -->|"showdown(values, proof)"| L
+```
 
-| Step | What happens | Who can read the cards |
-|---|---|---|
-| Deal | 4 hole cards drawn with `FHE.randEuint8` as `euint8` ciphertexts | each seat, only its own two (ACL) |
-| Your cards | one gas-free signature, then `userDecrypt` through the Zama relayer | you, in your browser |
-| Flop, turn, river | the bet that closes a street draws the next card and makes it public | everyone |
-| Showdown | all 9 cards publicly decrypted with a KMS proof; `FHE.checkSignatures` verifies it before any chips move | everyone |
-| Fold | pot moves, hole cards are never revealed | nobody |
+The contract never sees plaintext cards until the showdown proof is checked. The browser holds the only clear copy of your hole cards.
 
-Chips and bets are public table state, like a real card room. Only the cards are confidential.
+## A hand, step by step
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor P as Player
+  participant B as Browser (chain.js)
+  participant L as CipherRiverLobby
+  participant C as Zama coprocessor
+  participant R as Relayer / KMS
+  actor O as RiverBot or friend
+
+  P->>L: openTable()
+  O->>L: joinTable(id)
+  O->>L: startHand(id)
+  L->>C: FHE.randEuint8 x6 per card, encrypted duplicate check
+  L-->>L: FHE.allow(hole cards, owner seat only)
+  P->>B: sign EIP-712 decrypt request (no gas)
+  B->>R: userDecrypt(my two handles)
+  R-->>B: my cards, re-encrypted for this browser
+  loop preflop, flop, turn, river
+    P->>L: act(fold / check / call / raise)
+    O->>L: act(...)
+    L->>C: draw next street card
+    L-->>L: makePubliclyDecryptable(board card)
+    B->>R: publicDecrypt(board handle)
+  end
+  L-->>L: open showdown, all 9 cards decryptable
+  B->>R: publicDecrypt(9 handles)
+  R-->>B: 9 values + KMS proof
+  B->>L: showdown(values, proof)
+  L-->>L: FHE.checkSignatures, evaluate best 5 of 7, pay pot
+```
+
+| Step | Who can read the cards |
+|---|---|
+| Deal | each seat, only its own two (ACL) |
+| Your cards | you, in your browser |
+| Flop, turn, river | everyone, from the moment the street opens |
+| Showdown | everyone, and only with a valid KMS proof |
+| Fold | nobody, ever |
 
 ## Fairness you can check
 
@@ -37,50 +137,92 @@ The **Verify** panel shows, for the last hand:
 
 - each card slot's ciphertext handle and who could decrypt it,
 - the deal, street and showdown transactions on Etherscan,
-- the on-chain proof check, plus an independent hand evaluation in your browser,
+- the on-chain proof check, plus an independent hand evaluation in your browser compared with the contract's winner,
 - a button that asks the Zama relayer to decrypt the 9 handles again and compares them with what the contract accepted.
 
-Duplicate cards are rejected under encryption, forged showdown values revert, and a stuck hand can be refunded with `voidHand`.
+Duplicate cards are rejected under encryption, forged showdown values revert, and a hand that cannot settle can be refunded with `voidHand`.
 
-## Contracts (Sepolia)
+## Contracts
 
-| Contract | Address |
-|---|---|
-| `CipherRiverLobby` (live, any number of tables) | [`0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69`](https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code) · verified |
-| `CipherRiverTable` (v1, single table) | [`0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1`](https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1#code) · verified |
+| Contract | Network | Address |
+|---|---|---|
+| `CipherRiverLobby` (live, any number of tables) | Sepolia | [`0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69`](https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code) (verified) |
+| `CipherRiverTable` (v1, single table) | Sepolia | [`0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1`](https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1#code) (verified) |
 
-The lobby replaces v1, whose two seats were taken by the scripted test hand. It also fixes a v1 bug where a raise was counted twice and the street never closed.
+The lobby replaces v1, whose two seats were taken by the scripted test hand. It also fixes a v1 bug where a raise was counted twice and the betting round never closed.
+
+**Gas** (measured on Sepolia with the v1 table, same deal logic): dealing a hand costs about 4.8M gas and the bet that opens the flop about 3.7M. Opening a lobby table is a small transaction (under 100k gas).
 
 ## Run it yourself
+
+Requirements: Node.js 20 or 22, npm.
 
 ```bash
 cd contracts
 npm install --legacy-peer-deps
-npx hardhat test              # 18 tests: deal, ACL denial, raises, fold, all-in, forged proof, showdown
+npx hardhat test
 ```
 
-Deploy your own lobby (fill `contracts/.env` from `.env.example` first):
+The 18 tests run against the FHEVM mock and cover the encrypted deal, ACL denial of the opponent's cards, raises, folds, all-ins, street-by-street reveals, a forged showdown proof, the next hand, and hand scoring.
+
+Deploy your own lobby (copy `contracts/.env.example` to `.env` and fill it in first):
 
 ```bash
-npm run deploy:lobby          # deploys, verifies on Etherscan, writes site/contract/lobby.json
+npm run deploy:lobby    # deploys, verifies on Etherscan, writes site/contract/lobby.json
 ```
 
-The site in `site/` is static: serve the folder or push it to any static host.
+The site in `site/` is static. Serve the folder with any web server, or push it to any static host.
 
-## Project layout
+## Project structure
 
 ```
-contracts/contracts/CipherRiverLobby.sol   game contract: encrypted deal, betting, KMS-verified showdown
-contracts/contracts/PokerEval.sol          best-five-of-seven evaluator
-contracts/test/                            Hardhat tests (FHEVM mock)
-site/index.html                            table UI and practice mode
-site/chain.js                              Sepolia mode: wallet, Zama relayer SDK, RiverBot, Verify
+cipherriver/
+├── contracts/
+│   ├── contracts/
+│   │   ├── CipherRiverLobby.sol      game contract: tables, encrypted deal, betting, KMS-verified showdown
+│   │   ├── PokerEval.sol             best-five-of-seven hand evaluator
+│   │   └── CipherRiverTable.sol      v1 single-table contract (kept for its deployment)
+│   ├── test/
+│   │   ├── CipherRiverLobby.ts       11 tests for the lobby
+│   │   └── CipherRiverTable.ts       7 tests for v1
+│   ├── deploy/
+│   │   ├── deploy-lobby.ts           deploy + verify the lobby, publish site/contract/lobby.json
+│   │   ├── deploy.ts                 v1 deploy script
+│   │   └── play-round.ts             scripted v1 hand on Sepolia
+│   ├── deployments/                  deployment records (addresses, tx hashes, the v1 reference hand)
+│   ├── hardhat.config.ts
+│   └── .env.example
+├── site/                             the live web app (static)
+│   ├── index.html                    table UI, practice mode
+│   ├── chain.js                      Sepolia mode: wallet, Zama relayer SDK, RiverBot, Verify panel
+│   ├── og.png                        link preview image
+│   └── contract/                     lobby address, ABIs, v1 reference hand
+├── web/                              earlier React + Vite prototype of the table
+├── docs/
+│   ├── logo.png
+│   └── ui-ux-brief.md                design direction for the table
+├── .github/workflows/
+│   ├── test.yml                      runs the contract tests on every push
+│   └── pages.yml                     publishes site/ to GitHub Pages
+├── SECURITY.md
+├── CODE_OF_CONDUCT.md
+└── LICENSE
 ```
 
-## Limits
+## Roadmap
 
-Two seats per table, fixed 5/10 blinds, demo rebuy, no action timers. RiverBot is a throwaway wallet stored in your browser that only ever holds the gas you send it, and it returns the rest when you leave. This is a competition demo: not audited, not endorsed or operated by Zama.
+- **Action timers** so a player who walks away loses the hand instead of stalling it.
+- **Encrypted bet sizing** as an optional mode, where bet amounts are also hidden until the round closes.
+- **More seats**: 3 to 6 players per table, which needs a larger encrypted deck pool per transaction.
+- **Confidential chips** using an ERC-7984 confidential token for buy-ins.
+- **Audit and mainnet** once the Zama protocol supports it for this kind of game.
+
+## Security
+
+This is a competition demo on a testnet. It has not been audited and is not endorsed or operated by Zama. Known limits: two seats per table, fixed 5/10 blinds, a demo rebuy, and no action timers. RiverBot's key lives in your browser's local storage and only ever holds the gas you send it; it returns the rest when you leave the table.
+
+See [SECURITY.md](SECURITY.md) for the trust assumptions and how to report a vulnerability, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community guidelines.
 
 ## License
 
-MIT
+[MIT](LICENSE)
