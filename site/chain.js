@@ -99,6 +99,7 @@ const S = {
   pending: null,
   busy: { hole: false, board: false, bot: false, showdown: false, deal: false },
   authDeclined: false,
+  storyCounted: new Set(),
   showdownNote: "",
   showdownError: null,
   botBroke: false,
@@ -220,7 +221,8 @@ async function loadLobby() {
 
 function readSide() {
   if (!S.provider) {
-    S.provider = new ethers.JsonRpcProvider(READ_RPC, CHAIN_ID, { staticNetwork: true });
+    // no request cache: balances and table state must be read fresh after every transaction
+    S.provider = new ethers.JsonRpcProvider(READ_RPC, CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 });
     S.read = new ethers.Contract(S.lobby.address, ABI, S.provider);
   }
 }
@@ -249,6 +251,10 @@ async function connect() {
   S.signer = await browser.getSigner();
   S.me = ethers.getAddress(await S.signer.getAddress());
   S.write = new ethers.Contract(S.lobby.address, ABI, S.signer);
+  S.owner = S.me;
+  S.ownerSigner = S.signer;
+  S.ownerWrite = S.write;
+  S.localSigner = false;
   if (eth.on && !S.listening) {
     S.listening = true;
     eth.on("accountsChanged", () => location.reload());
@@ -268,6 +274,61 @@ function loadBot(tableId) {
   if (S.bot) S.botWrite = new ethers.Contract(S.lobby.address, ABI, S.bot);
 }
 
+// Quick Play: a session key in this browser plays your seat, so moves need no
+// wallet pop-up. It is funded once from your wallet and returns the rest when you leave.
+function sessionKey() {
+  return `cr.session.${S.lobby.address}.${S.owner}`;
+}
+
+function loadSession(create) {
+  let pk = store(sessionKey());
+  if (!pk && !create) return null;
+  if (!pk) {
+    pk = ethers.Wallet.createRandom().privateKey;
+    store(sessionKey(), pk);
+  }
+  return new ethers.Wallet(pk, S.provider);
+}
+
+function useSession(wallet) {
+  S.session = wallet.connect(S.provider);
+  S.signer = S.session;
+  S.me = S.session.address;
+  S.write = new ethers.Contract(S.lobby.address, ABI, S.session);
+  S.localSigner = true;
+  S.sessionNonce = 0;
+  S.auth = null;
+}
+
+function useOwner() {
+  if (!S.ownerSigner) return;
+  S.signer = S.ownerSigner;
+  S.me = S.owner;
+  S.write = S.ownerWrite;
+  S.localSigner = false;
+  S.session = null;
+  S.auth = null;
+}
+
+async function sessionFundAmount() {
+  const price = await gasPrice();
+  let v = price * 30_000_000n; // your moves for several hands
+  const lo = ethers.parseEther("0.003");
+  const hi = ethers.parseEther("0.04");
+  if (v < lo) v = lo;
+  if (v > hi) v = hi;
+  return v;
+}
+
+// Plain ETH transfer from a browser wallet with its own nonce tracking.
+async function localTransfer(wallet, nonceKey, to, value) {
+  const nonce = Math.max(S[nonceKey] || 0, await S.provider.getTransactionCount(wallet.address, "pending"));
+  const tx = await wallet.sendTransaction({ to, value, nonce });
+  S[nonceKey] = nonce + 1;
+  await tx.wait();
+  return tx;
+}
+
 async function gasPrice() {
   const fd = await S.provider.getFeeData();
   return fd.maxFeePerGas ?? fd.gasPrice ?? 1_000_000_000n;
@@ -283,41 +344,58 @@ async function botFundAmount() {
   return v;
 }
 
-// Sends one contract call and waits for it. `who` = "me" (wallet popup) or "bot".
+// Sends one contract call and waits for it. `who` = "me" (your seat) or "bot".
 async function send(label, who, method, args) {
-  const c = who === "bot" ? S.botWrite : S.write;
-  const isMe = who !== "bot";
+  const isBot = who === "bot";
+  const isMe = !isBot;
+  const local = isBot || S.localSigner;
+  const c = isBot ? S.botWrite : S.write;
+  const addr = isBot ? S.bot?.address : S.me;
+  const nonceKey = isBot ? "botNonce" : "sessionNonce";
+  const prefix = isBot ? `RiverBot: ${label}` : label;
   if (isMe) S.pending = label;
   paint();
-  status(isMe ? `${label}: confirm in your wallet…` : `RiverBot: ${label}…`, { busy: true });
+  status(local ? `${prefix}…` : `${label}: confirm in your wallet…`, { busy: true });
+  let tick = null;
   try {
     let gas = await c[method].estimateGas(...args);
     gas = (gas * 13n) / 10n + 60_000n;
     if (gas > MAX_GAS) gas = MAX_GAS;
     const overrides = { gasLimit: gas };
-    // Public RPC nodes can lag a block behind, so RiverBot tracks its own nonce.
-    if (!isMe) {
-      overrides.nonce = Math.max(S.botNonce || 0, await S.provider.getTransactionCount(S.bot.address, "pending"));
-      const [bal, price] = await Promise.all([S.provider.getBalance(S.bot.address), gasPrice()]);
-      if (bal < gas * price) {
-        S.botBroke = true;
-        throw Object.assign(new Error("RiverBot is out of gas"), { code: "INSUFFICIENT_FUNDS" });
+    // Public RPC nodes can lag a block behind, so browser wallets track their own nonce.
+    if (local) {
+      overrides.nonce = Math.max(S[nonceKey] || 0, await S.provider.getTransactionCount(addr, "pending"));
+      const [bal, price] = await Promise.all([S.provider.getBalance(addr), gasPrice()]);
+      // a lagging node can report the balance from before a top-up: re-check once
+      const enough = bal >= gas * price || (await sleep(2500), (await S.provider.getBalance(addr)) >= gas * price);
+      if (!enough) {
+        if (isBot) S.botBroke = true;
+        else S.sessionBroke = true;
+        throw Object.assign(new Error(isBot ? "RiverBot is out of gas" : "Quick Play is out of gas"), { code: "INSUFFICIENT_FUNDS" });
       }
     }
     const tx = await c[method](...args, overrides);
-    if (!isMe) S.botNonce = overrides.nonce + 1;
-    status(`${isMe ? label : "RiverBot: " + label} · waiting for Sepolia…`, { busy: true, hash: tx.hash });
+    if (local) S[nonceKey] = overrides.nonce + 1;
+    const t0 = Date.now();
+    const base = `${prefix} · confirming on Sepolia`;
+    status(base, { busy: true, hash: tx.hash });
+    tick = setInterval(() => status(`${base} · ${Math.round((Date.now() - t0) / 1000)}s`, { busy: true, hash: tx.hash }), 1000);
     const rc = await tx.wait();
+    clearInterval(tick);
     if (!rc || rc.status !== 1) throw new Error("transaction reverted");
-    status(`${isMe ? label : "RiverBot: " + label} ✓`, { hash: tx.hash, ttl: 3500 });
+    status(`${prefix} ✓`, { hash: tx.hash, ttl: 3000 });
     return rc;
   } catch (e) {
+    clearInterval(tick);
     console.warn(`tx failed: ${label}`, e?.error?.message || e?.info?.error?.message || e?.message, e);
-    if (who === "bot" && /not your turn|no betting|hand in progress|not showdown|revealed|execution reverted$/i.test(errText(e))) {
+    if (isBot && /not your turn|no betting|hand in progress|not showdown|revealed|execution reverted$/i.test(errText(e))) {
       status("");
       throw e;
     }
-    if (who === "bot" && /Not enough Sepolia/i.test(errText(e))) S.botBroke = true;
+    if (/Not enough Sepolia/i.test(errText(e))) {
+      if (isBot) S.botBroke = true;
+      else if (S.localSigner) S.sessionBroke = true;
+    }
     status(`${label} failed: ${errText(e)}`, { error: true, ttl: 9000 });
     throw e;
   } finally {
@@ -490,6 +568,40 @@ function botSeat() {
   return v.seats.findIndex((a) => a.toLowerCase() === S.bot.address.toLowerCase());
 }
 
+function rand() {
+  if (TEST?.botRng) return TEST.botRng();
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0] / 2 ** 32;
+}
+
+// RiverBot never decrypts its own cards: every decision is made blind, from
+// the pot and the bet it faces. Its bets are bluffs until the KMS reveal says otherwise.
+function botDecision(f, b) {
+  if (TEST?.botStyle === "passive") return { action: 1 };
+  const pot = f.contributed[0] + f.contributed[1];
+  const toCall = Math.max(0, f.currentBet - f.committed[b]);
+  const stack = f.stacks[b];
+  const maxTo = f.committed[b] + stack;
+  const size = (x) => Math.max(10, Math.round(x / 5) * 5);
+  const r = rand();
+  if (toCall === 0) {
+    if (r < 0.34 && stack > 0) {
+      const target = f.currentBet + Math.max(f.minRaise, size(pot * (0.5 + rand() * 0.3)));
+      return target >= maxTo ? { action: 3 } : { action: 2, amount: target };
+    }
+    return { action: 1 };
+  }
+  const ratio = toCall / Math.max(10, pot - toCall);
+  const foldP = f.phase === PHASE.Preflop && toCall <= 10 ? 0.04 : Math.min(0.5, 0.08 + 0.5 * ratio);
+  if (r < foldP) return { action: 0 };
+  if (r < foldP + 0.12 && stack > toCall * 2) {
+    const target = f.currentBet + Math.max(f.minRaise, size(pot * 0.7));
+    return target >= maxTo ? { action: 3 } : { action: 2, amount: target };
+  }
+  return { action: 1 };
+}
+
 async function botTurn() {
   const v = S.view;
   const b = botSeat();
@@ -500,12 +612,29 @@ async function botTurn() {
   if (S.botActedOn === key(v)) return;
   S.busy.bot = true;
   try {
-    await sleep(700);
+    await sleep(TEST ? 300 : 900 + Math.floor(rand() * 900)); // "thinking"
     const fresh = normalize(await S.read.tableState(S.tableId));
     if (!(fresh.phase >= PHASE.Preflop && fresh.phase <= PHASE.River && fresh.turn === b) || S.botActedOn === key(fresh)) return;
     const toCall = Math.max(0, fresh.currentBet - fresh.committed[b]);
+    const d = botDecision(fresh, b);
+    const label =
+      d.action === 0
+        ? "folds"
+        : d.action === 1
+          ? toCall === 0
+            ? "checks"
+            : `calls ${Math.min(toCall, fresh.stacks[b])}`
+          : d.action === 3
+            ? "goes all-in"
+            : fresh.currentBet === 0
+              ? `bets ${d.amount}`
+              : `raises to ${d.amount}`;
     S.botActedOn = key(fresh);
-    await send(toCall === 0 ? "checks" : `calls ${Math.min(toCall, fresh.stacks[b])}`, "bot", "act", [S.tableId, 1, 0]);
+    await send(label, "bot", "act", [S.tableId, d.action, d.amount || 0]);
+    if (d.action === 0) CR.sfx?.fold?.();
+    else if (d.action >= 2) CR.sfx?.chip?.();
+    else if (toCall === 0) CR.sfx?.check?.();
+    else CR.sfx?.chip?.();
   } catch (e) {
     if (!/not your turn|no betting/i.test(errText(e))) S.botActedOn = null; // a real failure: allow a retry
     await sleep(3000);
@@ -784,6 +913,8 @@ function paint() {
     if (S.lastHand) CR.sfx?.deal?.(2);
     S.lastHand = v.handNo;
   }
+  if (v.board > (S.lastBoardSeen ?? v.board)) CR.sfx?.deal?.(v.board - S.lastBoardSeen);
+  S.lastBoardSeen = v.board;
 
   const holeCard = (slot) => {
     const h = v.handles[slot];
@@ -842,19 +973,96 @@ function paint() {
   let heroLast = "";
   let botLast = "";
   if (hand && (betting || v.phase === PHASE.Settled)) {
+    const curStreet = betting ? v.phase - 1 : hand.street; // the table state can be a poll ahead of the event log
     for (const a of hand.acts) {
-      if (a.street !== hand.street) continue;
+      if (a.street !== curStreet) continue;
       if (a.seat === me) heroLast = actionLabel(a);
       else botLast = actionLabel(a);
     }
   }
+
+  // the story of the hand (RiverBot bets blind, so its bets are bluffs until the reveal)
+  let story = "";
+  const bs = botSeat();
+  if (v.phase === PHASE.Settled && hand?.settled && bs >= 0 && S.seat >= 0) {
+    const botAggro = hand.acts.some((a) => a.seat === bs && a.action >= 2);
+    if (v.folded[S.seat]) story = botAggro ? "You folded to RiverBot's blind bet. Its cards stay encrypted forever: bluff or not, nobody will ever know." : "You folded. Both hands stay encrypted forever.";
+    else if (v.folded[bs]) story = "RiverBot folded blind. Its cards stay encrypted forever.";
+    else if (v.revealed && botAggro) {
+      const bc = [toCard(v.cards[bs * 2]), toCard(v.cards[bs * 2 + 1])];
+      const be = CR.evaluateBest([...bc, ...v.cards.slice(4).map((id) => toCard(id))]);
+      const txt = `${CR.formatCardText(bc[0])} ${CR.formatCardText(bc[1])}`;
+      if (winner === "hero") story = `Bluff caught! RiverBot bet blind with ${txt}.`;
+      else if (winner === "bot") story = be.cat <= 1 ? `RiverBot's blind bet got lucky with ${txt}.` : `RiverBot bet blind and hit ${be.name.toLowerCase()}.`;
+    }
+    if (!S.storyCounted.has(v.handNo)) {
+      S.storyCounted.add(v.handNo);
+      if (story.startsWith("Bluff caught") && S.match) S.match.bluffs += 1;
+    }
+  }
+
+  // "Beat RiverBot": 5 hands, or until someone runs out of chips
+  let matchSummary = null;
+  if (bs >= 0 && S.seat >= 0 && v.handNo > 0) {
+    if (!S.match) S.match = { start: v.handNo, hands: 5, played: 0, won: 0, biggest: 0, bluffs: 0, over: false };
+    const m = S.match;
+    if (!m.startStacks && S.handStart.has(m.start)) m.startStacks = S.handStart.get(m.start);
+    if (v.phase === PHASE.Settled && hand?.settled && v.handNo >= m.start && !m.counted?.includes(v.handNo)) {
+      m.counted = [...(m.counted || []), v.handNo];
+      m.played += 1;
+      if (winner === "hero") {
+        m.won += 1;
+        m.biggest = Math.max(m.biggest, pot);
+      }
+      m.lastShowdown = hand.reveal?.hash || m.lastShowdown;
+      if (m.played >= m.hands || v.stacks[me] < 10 || v.stacks[op] < 10) m.over = true;
+    }
+    if (m.over) {
+      const base = m.startStacks ? m.startStacks[me] : 500;
+      const net = v.stacks[me] - base;
+      const title = v.stacks[op] < 10 ? "You Busted RiverBot" : v.stacks[me] < 10 ? "RiverBot Busted You" : net > 0 ? "You Beat RiverBot" : net < 0 ? "RiverBot Wins the Match" : "Dead Even";
+      const verdict = net > 0 ? `You finished +${net} chips` : net < 0 ? `You finished ${net} chips` : "Nobody gained a chip";
+      const site = location.origin + location.pathname;
+      const shareText = `${net > 0 ? `I beat RiverBot (+${net} chips)` : "I just played RiverBot"} on CipherRiver: heads-up Hold'em where every card stays encrypted on-chain until showdown. Built on @zama_fhe FHEVM, verified on Sepolia.`;
+      matchSummary = {
+        title,
+        desc: `${verdict} over ${m.played} hand${m.played === 1 ? "" : "s"} on Sepolia.`,
+        stats: [
+          ["Hands won", `${m.won} / ${m.played}`],
+          ["Biggest pot", m.biggest || "—"],
+          ["Bluffs caught", m.bluffs],
+        ],
+        shareUrl: `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(site)}`,
+        proof: m.lastShowdown ? `${EXPLORER}/tx/${m.lastShowdown}` : null,
+        button: "Rematch",
+      };
+    }
+  }
+  const matchLabel = bs >= 0 && S.match && !S.match.over ? `Hand ${Math.min(S.match.hands, Math.max(1, (v.phase === PHASE.Settled ? v.handNo + 1 : v.handNo) - S.match.start + 1))} of ${S.match.hands} · Beat RiverBot` : null;
 
   const start = S.handStart.get(v.handNo);
   const heroSealedNow = heroCards.some((c) => c.sealed);
   let heroHint = "";
   if (heroSealedNow) heroHint = S.busy.hole ? "Decrypting…" : S.authDeclined ? "Sealed · click to decrypt" : "Sealed";
 
-  const banner = bannerFor(v, hand, winner, pot, me, winReason);
+  const banner = bannerFor(v, hand, winner, pot, me, story ? (winReason && winReason !== "Won by fold" ? `${story.replace(/\.$/, "")} · ${winReason}` : story) : winReason);
+
+  // optimistic update: show your move the moment you click, before Sepolia confirms
+  let heroBet = betting ? v.committed[me] : 0;
+  let heroStack = v.stacks[me];
+  if (S.opt && betting && v.turn === me && S.opt.hand === v.handNo && S.opt.phase === v.phase) {
+    if (S.opt.type === "call") {
+      const pay = Math.min(Math.max(0, v.currentBet - v.committed[me]), v.stacks[me]);
+      heroBet = v.committed[me] + pay;
+      heroStack = v.stacks[me] - pay;
+      heroLast = pay === 0 ? "Check" : `Call ${pay}`;
+    } else if (S.opt.type === "raise") {
+      const target = Math.min(S.opt.target, v.committed[me] + v.stacks[me]);
+      heroStack = v.stacks[me] - (target - v.committed[me]);
+      heroBet = target;
+      heroLast = `Raise ${target}`;
+    } else if (S.opt.type === "fold") heroLast = "Fold";
+  }
   const name = botSeat() === op ? "RiverBot" : S.seat < 0 ? "Seat 1" : `Opponent ${short(v.seats[op], 6, 4)}`;
   CR.setOpponentName(v.seats[op] === ethers.ZeroAddress ? "Empty seat" : name);
 
@@ -862,7 +1070,7 @@ function paint() {
     handNum: v.handNo,
     handsWon: S.stats.won,
     winStreak: S.stats.streak,
-    heroStack: v.stacks[me],
+    heroStack,
     botStack: v.stacks[op],
     heroStartStack: start ? start[me] : v.stacks[me],
     botStartStack: start ? start[op] : v.stacks[op],
@@ -873,7 +1081,7 @@ function paint() {
     board,
     street,
     pot,
-    heroBet: betting ? v.committed[me] : 0,
+    heroBet,
     botBet: betting ? v.committed[op] : 0,
     turn: betting ? (v.turn === me && S.seat >= 0 ? "hero" : "bot") : "done",
     actedThisStreet: { hero: false, bot: false },
@@ -883,7 +1091,9 @@ function paint() {
     winReason,
     winningCards,
     logs: buildLogs(hs),
-    matchOver: false,
+    matchOver: Boolean(matchSummary),
+    matchSummary,
+    matchLabel,
     pendingTx: S.pending || S.seat < 0 || S.busy.deal,
     banner,
     heroHint,
@@ -898,6 +1108,7 @@ function bannerFor(v, hand, winner, pot, me, winReason) {
   if (v.seats[1] === ethers.ZeroAddress) {
     return { title: `Table #${id} · waiting for an opponent`, subtitle: "Send the invite link to a friend with a Sepolia wallet.", button: "Copy invite link", action: "invite" };
   }
+  if (S.sessionBroke) return { title: "Quick Play is out of gas", subtitle: "Top it up from your wallet to keep playing (refundable when you leave).", button: "Top up Quick Play", action: "topup" };
   if (S.botBroke) return { title: "RiverBot is out of gas", subtitle: "Top it up to keep playing (Sepolia ETH, refundable when you leave).", button: "Top up RiverBot", action: "topup" };
   if (S.showdownError) return { title: "Showdown blocked", subtitle: `${S.showdownError}. Void the hand to refund both players.`, button: "Void hand", action: "void" };
   if (!v.handNo && v.phase === PHASE.Waiting) {
@@ -933,6 +1144,9 @@ window.CRChain = {
     const v = S.view;
     if (!v || S.pending || S.seat < 0 || v.turn !== S.seat) return;
     if (!(v.phase >= PHASE.Preflop && v.phase <= PHASE.River)) return;
+    S.opt = { type, target: Math.round(Number(amount) || 0), hand: v.handNo, phase: v.phase };
+    if (type === "fold") CR.sfx?.fold?.();
+    else CR.sfx?.chip?.();
     try {
       if (type === "fold") await send("Fold", "me", "act", [S.tableId, 0, 0]);
       else if (type === "call") {
@@ -944,7 +1158,19 @@ window.CRChain = {
         if (target >= max) await send("All-in", "me", "act", [S.tableId, 3, 0]);
         else await send(`Raise to ${target}`, "me", "act", [S.tableId, 2, target]);
       }
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      S.opt = null;
+      paint();
+    }
+  },
+  rematch() {
+    const cur = S.view?.handNo || 0;
+    S.match = { start: cur + 1, hands: 5, played: 0, won: 0, biggest: 0, bluffs: 0, over: false };
+    S.storyCounted = new Set();
+    paint();
+    const v = S.view;
+    if (v && (v.phase === PHASE.Settled || v.phase === PHASE.Waiting)) deal();
   },
   onNextHand() {
     const b = CR.state?.banner;
@@ -985,16 +1211,19 @@ async function copyInvite() {
 }
 
 async function topUpBot() {
-  if (!S.bot) return;
+  const target = S.sessionBroke ? S.session : S.bot;
+  if (!target || !S.ownerSigner) return;
+  const who = S.sessionBroke ? "Quick Play" : "RiverBot";
   try {
-    const amount = await botFundAmount();
-    S.pending = "Top up RiverBot";
-    status(`Send ${ethers.formatEther(amount)} ETH to RiverBot for gas: confirm in your wallet…`, { busy: true });
-    const tx = await S.signer.sendTransaction({ to: S.bot.address, value: amount });
-    status("Funding RiverBot…", { busy: true, hash: tx.hash });
+    const amount = S.sessionBroke ? await sessionFundAmount() : await botFundAmount();
+    S.pending = `Top up ${who}`;
+    status(`Send ${Number(ethers.formatEther(amount)).toFixed(4)} ETH to ${who} for gas: confirm in your wallet…`, { busy: true });
+    const tx = await S.ownerSigner.sendTransaction({ to: target.address, value: amount });
+    status(`Funding ${who}…`, { busy: true, hash: tx.hash });
     await tx.wait();
-    S.botBroke = false;
-    status("RiverBot topped up ✓", { hash: tx.hash, ttl: 3500 });
+    if (S.sessionBroke) S.sessionBroke = false;
+    else S.botBroke = false;
+    status(`${who} topped up ✓`, { hash: tx.hash, ttl: 3500 });
     if (S.dealWanted) {
       S.pending = null;
       await deal();
@@ -1007,28 +1236,30 @@ async function topUpBot() {
   }
 }
 
-async function cashOutBot(tableId) {
-  const pk = store(`cr.bot.${S.lobby.address}.${tableId}`);
-  if (!pk || !S.me) return;
-  const bot = new ethers.Wallet(pk, S.provider);
-  const bal = await S.provider.getBalance(bot.address);
+async function cashOut(wallet, to, name) {
+  const bal = await S.provider.getBalance(wallet.address);
   const fd = await S.provider.getFeeData();
   const maxFee = (fd.maxFeePerGas ?? fd.gasPrice ?? 1_000_000_000n) * 2n;
   const cost = 21_000n * maxFee;
-  if (bal <= cost * 2n) {
-    status("RiverBot has nothing left to return.", { ttl: 4000 });
-    return;
-  }
-  status("Returning RiverBot's leftover gas to your wallet…", { busy: true });
-  const tx = await bot.sendTransaction({
-    to: S.me,
+  if (bal <= cost * 2n) return 0n;
+  status(`Returning ${name}'s leftover gas…`, { busy: true });
+  const tx = await wallet.connect(S.provider).sendTransaction({
+    to,
     value: bal - cost,
     gasLimit: 21_000n,
     maxFeePerGas: maxFee,
     maxPriorityFeePerGas: fd.maxPriorityFeePerGas ?? maxFee / 2n,
   });
   await tx.wait();
-  status(`Returned ${Number(ethers.formatEther(bal - cost)).toFixed(4)} ETH ✓`, { hash: tx.hash, ttl: 5000 });
+  return bal - cost;
+}
+
+async function cashOutBot(tableId) {
+  const pk = store(`cr.bot.${S.lobby.address}.${tableId}`);
+  if (!pk || !S.me) return;
+  const back = await cashOut(new ethers.Wallet(pk), S.me, "RiverBot");
+  if (back > 0n) status(`Returned ${Number(ethers.formatEther(back)).toFixed(4)} ETH ✓`, { ttl: 5000 });
+  else status("RiverBot has nothing left to return.", { ttl: 4000 });
 }
 
 const SETUP_STEPS = {
@@ -1038,6 +1269,14 @@ const SETUP_STEPS = {
     ["join", "RiverBot takes a seat", "Automatic"],
     ["deal", "Deal 4 encrypted cards", "Automatic · FHE.randEuint8"],
     ["decrypt", "Decrypt your two cards", "Wallet: free signature, no gas"],
+  ],
+  quick: [
+    ["fund", "Fund Quick Play", "Wallet: one confirm, refundable"],
+    ["open", "Open your table", "Automatic · Quick Play key"],
+    ["botfund", "Give RiverBot its gas", "Automatic"],
+    ["join", "RiverBot takes a seat", "Automatic"],
+    ["deal", "Deal 4 encrypted cards", "Automatic · FHE.randEuint8"],
+    ["decrypt", "Decrypt your two cards", "Automatic · only this browser can read them"],
   ],
   friend: [
     ["open", "Open your table", "Wallet: one small transaction"],
@@ -1069,13 +1308,33 @@ function finishSetup(delay = 1400) {
   }, delay);
 }
 
-async function openWithBot() {
-  startSetup("bot");
+async function openWithBot(quick = false) {
+  startSetup(quick ? "quick" : "bot");
   await connect();
-  const amount = await botFundAmount();
-  const bal = await S.provider.getBalance(S.me);
-  const need = amount + ethers.parseEther("0.002");
+  const botAmt = await botFundAmount();
+  const sessAmt = quick ? await sessionFundAmount() : 0n;
+  const bal = await S.provider.getBalance(S.owner);
+  const need = botAmt + sessAmt + ethers.parseEther("0.002");
   if (bal < need) throw new Error(`You need about ${Number(ethers.formatEther(need)).toFixed(3)} Sepolia ETH (you have ${Number(ethers.formatEther(bal)).toFixed(4)}). Top up from a faucet first.`);
+
+  if (quick) {
+    step("fund", "active");
+    const sess = loadSession(true);
+    const have = await S.provider.getBalance(sess.address);
+    const want = botAmt + sessAmt;
+    let hash = null;
+    if (have < want) {
+      S.pending = "Fund Quick Play";
+      status(`Fund Quick Play with ${Number(ethers.formatEther(want - have)).toFixed(4)} ETH: confirm in your wallet…`, { busy: true });
+      const tx = await S.ownerSigner.sendTransaction({ to: sess.address, value: want - have });
+      status("Funding Quick Play…", { busy: true, hash: tx.hash });
+      await tx.wait();
+      hash = tx.hash;
+      S.pending = null;
+    }
+    step("fund", "done", hash);
+    useSession(sess);
+  }
 
   step("open", "active");
   const rc = await send("Open a table", "me", "openTable", []);
@@ -1084,16 +1343,22 @@ async function openWithBot() {
   rememberTable(tableId, rc.blockNumber);
   step("open", "done", rc.hash);
 
-  step("fund", "active");
   const wallet = ethers.Wallet.createRandom();
   store(`cr.bot.${S.lobby.address}.${tableId}`, wallet.privateKey);
-  S.pending = "Fund RiverBot";
-  status(`Send RiverBot ${Number(ethers.formatEther(amount)).toFixed(4)} ETH for gas: confirm in your wallet…`, { busy: true });
-  const tx = await S.signer.sendTransaction({ to: wallet.address, value: amount });
-  status("Funding RiverBot…", { busy: true, hash: tx.hash });
-  await tx.wait();
-  S.pending = null;
-  step("fund", "done", tx.hash);
+  if (quick) {
+    step("botfund", "active");
+    const tx = await localTransfer(S.session, "sessionNonce", wallet.address, botAmt);
+    step("botfund", "done", tx.hash);
+  } else {
+    step("fund", "active");
+    S.pending = "Fund RiverBot";
+    status(`Send RiverBot ${Number(ethers.formatEther(botAmt)).toFixed(4)} ETH for gas: confirm in your wallet…`, { busy: true });
+    const tx = await S.signer.sendTransaction({ to: wallet.address, value: botAmt });
+    status("Funding RiverBot…", { busy: true, hash: tx.hash });
+    await tx.wait();
+    S.pending = null;
+    step("fund", "done", tx.hash);
+  }
 
   await enterTable(tableId, rc.blockNumber);
   step("join", "active");
@@ -1129,6 +1394,8 @@ async function joinOrResume(tableId) {
   await connect();
   const v = normalize(await S.read.tableState(tableId));
   if (v.seats[0] === ethers.ZeroAddress) throw new Error(`Table #${tableId} does not exist`);
+  const sess = loadSession(false);
+  if (sess && v.seats.some((a) => a.toLowerCase() === sess.address.toLowerCase())) useSession(sess);
   const seated = v.seats.some((a) => a.toLowerCase() === S.me.toLowerCase());
   closeModal();
   const remembered = JSON.parse(store("cr.tables") || "{}")[`${S.lobby.address}:${tableId}`];
@@ -1165,7 +1432,11 @@ async function enterTable(tableId, fromBlock) {
   S.counted = new Set();
   S.stats = { won: 0, streak: 0 };
   S.botBroke = false;
+  S.sessionBroke = false;
   S.showdownError = null;
+  S.match = null;
+  S.storyCounted = new Set();
+  S.botActedOn = null;
   loadBot(tableId);
   CR.enterChain(S.bot ? "RiverBot" : "Opponent");
   const u = new URL(location.href);
@@ -1186,12 +1457,16 @@ async function leaveTable() {
   const label = document.getElementById("onchain-label");
   if (label) label.textContent = "Play on Sepolia";
   CR.exitChain();
-  if (id && S.bot) {
-    try {
-      await cashOutBot(id);
-    } catch (e) {
-      status(`Could not return RiverBot's gas: ${errText(e)}`, { error: true, ttl: 6000 });
+  try {
+    if (id && S.bot) await cashOutBot(id);
+    if (S.localSigner && S.session && S.owner) {
+      const back = await cashOut(S.session, S.owner, "Quick Play");
+      if (back > 0n) status(`Returned ${Number(ethers.formatEther(back)).toFixed(4)} ETH to your wallet ✓`, { ttl: 5000 });
     }
+  } catch (e) {
+    status(`Could not return leftover gas: ${errText(e)}`, { error: true, ttl: 6000 });
+  } finally {
+    useOwner();
   }
 }
 
@@ -1223,6 +1498,7 @@ const ICONS = {
   cards: svg('<rect x="3" y="5" width="12" height="16" rx="2"/><path d="M9 3h10a2 2 0 0 1 2 2v13"/>'),
   close: svg('<line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line>'),
   arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+  bolt: svg('<path d="M13 2L4 14h6l-1 8 10-12h-6l1-8z"/>', true),
 };
 
 function modalHeader(title) {
@@ -1280,7 +1556,10 @@ async function openModal(note) {
   let snap = { wallet: false };
   let fund = null;
   if (lobbyOk) {
-    [snap, fund] = await Promise.all([walletSnapshot(), botFundAmount().catch(() => null)]);
+    let sess;
+    [snap, fund, sess] = await Promise.all([walletSnapshot(), botFundAmount().catch(() => null), sessionFundAmount().catch(() => null)]);
+    modalCache = { lobbyOk, snap, fund, sess };
+    return renderModal();
   }
   modalCache = { lobbyOk, snap, fund };
   renderModal();
@@ -1324,14 +1603,20 @@ function renderModal() {
     const linked = Number(params.get("table")) || null;
     const last = store("cr.lastTable");
     const lastId = last && last.startsWith(S.lobby.address + ":") ? Number(last.split(":")[1]) : null;
-    const gas = fund != null ? `<span class="inline-flex items-center gap-1"><span class="w-3 h-3">${ICONS.gas}</span>≈ ${Number(ethers.formatEther(fund)).toFixed(3)} ETH</span>` : "";
+    const quick = store("cr.quick") !== "0";
+    const total = fund != null ? fund + (quick && modalCache.sess != null ? modalCache.sess : 0n) : null;
+    const gas = total != null ? `<span class="inline-flex items-center gap-1"><span class="w-3 h-3">${ICONS.gas}</span>≈ ${Number(ethers.formatEther(total)).toFixed(3)} ETH</span>` : "";
     html += `<div class="space-y-2">`;
     if (CR.mode === "chain" && S.tableId) {
       html += choice({ act: "invite", icon: ICONS.link, title: `Table #${S.tableId}`, sub: "Copy the invite link for this table", right: "Copy" });
       html += choice({ act: "leave", icon: ICONS.leave, title: "Leave Table", sub: S.bot ? "RiverBot returns its leftover gas to you" : "Back to practice mode", right: "Exit" });
     } else {
       if (linked) html += choice({ act: "join", icon: ICONS.join, title: `Join Table #${linked}`, sub: "Take the open seat, or resume if you are seated", right: "Invite", primary: true, extra: `data-table="${linked}"` });
-      html += choice({ act: "bot", icon: ICONS.bot, title: "Play RiverBot", sub: "Your own table · bot calls every bet, never peeks", right: gas ? `${gas}<br><span class="opacity-70 font-medium">gas · refundable</span>` : "", primary: !linked });
+      html += choice({ act: "bot", icon: ICONS.bot, title: "Play RiverBot", sub: "Beat a bot that bluffs blind: it never sees its own cards", right: gas ? `${gas}<br><span class="opacity-70 font-medium">gas · refundable</span>` : "", primary: !linked });
+      html += `<button data-act="toggle-quick" class="w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-black/30 border ${quick ? "border-amber-400/40" : "border-white/10"} text-left transition">
+        <span class="flex items-center gap-2.5 min-w-0"><span class="w-4 h-4 shrink-0 text-amber-300">${ICONS.bolt}</span><span class="min-w-0"><span class="block text-[12.5px] font-bold text-white">Quick Play</span><span class="block text-[11px] text-white/55 leading-snug">${quick ? "One wallet confirm, then no pop-ups per move" : "Off: your wallet confirms every move"}</span></span></span>
+        <span class="relative w-9 h-5 shrink-0 rounded-full transition ${quick ? "bg-emerald-500" : "bg-white/15"}"><span class="absolute top-0.5 ${quick ? "left-[18px]" : "left-0.5"} w-4 h-4 rounded-full bg-white shadow transition-all"></span></span>
+      </button>`;
       html += choice({ act: "friend", icon: ICONS.friend, title: "Play a Friend", sub: "Share a link · each decrypts only their own cards", right: "1 confirm" });
       if (lastId && lastId !== linked) html += choice({ act: "join", icon: ICONS.resume, title: `Resume Table #${lastId}`, sub: "Pick up where you left off", right: "Resume", extra: `data-table="${lastId}"` });
     }
@@ -1383,7 +1668,7 @@ function setupHTML() {
     html += `<div class="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2.5 text-amber-100 leading-snug flex gap-2.5"><span class="w-4 h-4 shrink-0 mt-0.5">${ICONS.shield}</span><span>MetaMask may warn that this is a <b>new address</b>. That is expected: RiverBot is a fresh wallet created in this browser just now, and it returns its leftover ETH when you leave.</span></div>`;
   }
   if (st.status.decrypt === "active") {
-    html += `<div class="rounded-xl bg-black/30 border border-white/10 px-3 py-2.5 text-white/75 leading-snug flex gap-2.5"><span class="w-4 h-4 shrink-0 mt-0.5 text-emerald-300">${ICONS.eye}</span><span>This signature costs no gas. It lets the Zama KMS re-encrypt your two cards so only your browser can read them.</span></div>`;
+    html += `<div class="rounded-xl bg-black/30 border border-white/10 px-3 py-2.5 text-white/75 leading-snug flex gap-2.5"><span class="w-4 h-4 shrink-0 mt-0.5 text-emerald-300">${ICONS.eye}</span><span>${S.localSigner ? "Your Quick Play key signs the decrypt request for you, no pop-up." : "This signature costs no gas."} The Zama KMS re-encrypts your two cards so only this browser can read them.</span></div>`;
   }
   if (st.note) html += `<div class="rounded-xl bg-black/30 border border-white/10 px-3 py-2 font-mono text-[11px] text-emerald-200 break-all">${esc(st.note)}</div>`;
   if (st.error) {
@@ -1404,6 +1689,10 @@ async function onModalClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const act = b.dataset.act;
+  if (act === "toggle-quick") {
+    store("cr.quick", store("cr.quick") === "0" ? "1" : "0");
+    return renderModal();
+  }
   if (act === "close" || act === "setup-close") {
     S.setup = null;
     closeModal();
@@ -1414,7 +1703,7 @@ async function onModalClick(e) {
       await connect();
       return openModal();
     }
-    if (act === "bot") await openWithBot();
+    if (act === "bot") await openWithBot(store("cr.quick") !== "0");
     else if (act === "friend") await openForFriend();
     else if (act === "join") {
       closeModal();
@@ -1592,9 +1881,81 @@ async function onVerifyClick(e) {
   }
 }
 
+// -------------------------------------------------------------------- tour
+
+const TOUR = [
+  ["#hero-cards", "Your cards", "On Sepolia these are encrypted on-chain. Only your wallet can decrypt them: not RiverBot, not the contract, not anyone watching the chain."],
+  ["#bot-cards", "RiverBot's cards", "Encrypted too, even from RiverBot. It bets blind, so any bet could be a bluff until the showdown reveal."],
+  ["#btn-onchain", "Play for real", "Practice deals from a local deck. Play on Sepolia deals real encrypted hands on-chain."],
+  ["#btn-verify", "Check the proof", "After each hand, Verify shows every transaction and re-decrypts the cards against Zama's proof."],
+];
+
+function startTour() {
+  const visible = TOUR.filter(([sel]) => {
+    const el = document.querySelector(sel);
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  if (!visible.length) return;
+  let i = 0;
+  const root = document.createElement("div");
+  root.id = "cr-tour";
+  root.className = "fixed inset-0 z-[70]";
+  document.body.appendChild(root);
+  const done = () => {
+    store("cr.tour", "1");
+    root.remove();
+    window.removeEventListener("resize", draw);
+  };
+  function draw() {
+    const [sel, title, text] = visible[i];
+    const r = document.querySelector(sel).getBoundingClientRect();
+    const pad = 8;
+    const below = r.top < window.innerHeight / 2;
+    const bw = Math.min(300, window.innerWidth - 24);
+    const left = Math.max(12, Math.min(window.innerWidth - bw - 12, r.left + r.width / 2 - bw / 2));
+    const top = below ? r.bottom + pad + 12 : null;
+    const bottom = below ? null : window.innerHeight - r.top + pad + 12;
+    root.innerHTML = `
+      <div class="absolute rounded-2xl ring-2 ring-amber-300 transition-all duration-300" style="left:${r.left - pad}px;top:${r.top - pad}px;width:${r.width + pad * 2}px;height:${r.height + pad * 2}px;box-shadow:0 0 0 9999px rgba(5,10,16,0.72)"></div>
+      <div class="absolute rounded-2xl bg-[#131e2b] border border-white/15 shadow-2xl p-4 text-xs text-slate-200" style="left:${left}px;width:${bw}px;${top != null ? `top:${top}px` : `bottom:${bottom}px`}">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[10px] font-bold uppercase tracking-wider text-amber-300">${i + 1} / ${visible.length}</span>
+          <button data-tour="skip" class="text-[11px] text-white/50 hover:text-white">Skip</button>
+        </div>
+        <div class="text-sm font-extrabold text-white">${title}</div>
+        <p class="mt-1 leading-snug text-white/75">${text}</p>
+        <button data-tour="next" class="btn-crimson mt-3 w-full py-2 rounded-xl text-white text-sm font-bold">${i === visible.length - 1 ? "Let's play" : "Next"}</button>
+      </div>`;
+  }
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-tour]");
+    if (!b) return;
+    if (b.dataset.tour === "skip" || i === visible.length - 1) return done();
+    i += 1;
+    draw();
+  });
+  window.addEventListener("resize", draw);
+  draw();
+}
+
+function maybeTour() {
+  if (store("cr.tour") || (TEST && !TEST.tour)) return;
+  const splash = document.getElementById("splash-screen");
+  const modalOpen = !document.getElementById("chain-modal").classList.contains("hidden");
+  if ((splash && getComputedStyle(splash).display !== "none" && !splash.classList.contains("hidden") && getComputedStyle(splash).opacity !== "0") || modalOpen) {
+    return setTimeout(maybeTour, 700);
+  }
+  startTour();
+}
+
+window.CRChain.tour = startTour;
+
 // -------------------------------------------------------------------- boot
 
 mountUI();
+setTimeout(maybeTour, 1500);
 (async () => {
   const params = new URLSearchParams(location.search);
   if (params.get("table")) {

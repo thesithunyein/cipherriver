@@ -49,6 +49,13 @@ A two-seat Texas Hold'em table where the dealer is Zama's FHE coprocessor:
 
 Chips, bets and blinds are public, as they are in a real card room. Only card information is confidential.
 
+### How confidentiality shapes the game
+
+- **RiverBot bluffs blind.** The bot opponent never decrypts its own cards, so every bet, raise or fold it makes is a decision without information. You cannot tell a bluff from a monster until the KMS reveal, and after each hand the table tells you whether you caught a bluff.
+- **Folding keeps secrets forever.** When someone folds, their cards are never decrypted. "Was it a bluff?" has no answer, which is how live poker works and impossible on a transparent chain.
+- **Beat RiverBot.** Each table runs a 5-hand match with a scoreboard (hands won, biggest pot, bluffs caught) and a Share on X button that links the verified showdown.
+- **Quick Play.** Confirm once in your wallet and a session key in your browser plays your seat, so moves need no pop-ups. It decrypts only your own cards, and leaving the table returns the unused gas to your wallet.
+
 ## Who it is for
 
 - **Players** who want to play heads-up poker on-chain without trusting a dealer, against a friend or against RiverBot, a bot wallet that runs in the browser.
@@ -57,9 +64,9 @@ Chips, bets and blinds are public, as they are in a real card room. Only card in
 
 ## Try it in 3 steps
 
-1. Open **https://cipherriver.sithunyein.com** and press **Play on Sepolia → Play RiverBot**. You need a wallet with a little Sepolia ETH.
-2. Sign once (no gas) so the Zama KMS can re-encrypt your two cards for you. Only your browser can read them.
-3. Play the hand. At showdown the pot pays out after the contract checks the KMS proof. Press **Verify** to see every transaction and re-decrypt the cards yourself.
+1. Open **https://cipherriver.sithunyein.com** and press **Play on Sepolia → Play RiverBot** with **Quick Play** on. You need a wallet with a little Sepolia ETH, and you confirm one transaction.
+2. Your two cards arrive encrypted and are decrypted only in your browser. RiverBot's stay encrypted, even from RiverBot.
+3. Play the 5-hand match. Every showdown pays out only after the contract checks the KMS proof. Press **Verify** to see every transaction and re-decrypt the cards yourself.
 
 No wallet? The same table runs in **Practice** mode with a local deck. To play a friend, choose **Play a Friend** and send them the invite link.
 
@@ -70,7 +77,8 @@ flowchart LR
   subgraph Browser
     UI["Table UI<br/>site/index.html"]
     CH["Sepolia mode<br/>site/chain.js"]
-    BOT["RiverBot<br/>throwaway wallet"]
+    BOT["RiverBot<br/>plays blind"]
+    QP["Quick Play key<br/>(optional)"]
   end
   W["Player wallet<br/>(MetaMask)"]
   subgraph Sepolia
@@ -82,7 +90,8 @@ flowchart LR
 
   UI <--> CH
   CH -->|"bets, deal"| W --> L
-  BOT -->|"deal, calls, showdown"| L
+  BOT -->|"deal, blind bets, showdown"| L
+  QP -->|"your moves, no pop-ups"| L
   L -->|"randEuint8, isIn, select"| CP
   L -->|"allow / makePubliclyDecryptable"| ACL
   CH -->|"userDecrypt (signed)"| R
@@ -220,7 +229,7 @@ cipherriver/
 │   └── .env.example
 ├── site/                             the live web app (static)
 │   ├── index.html                    table UI, practice mode
-│   ├── chain.js                      Sepolia mode: wallet, Zama relayer SDK, RiverBot, Verify panel
+│   ├── chain.js                      Sepolia mode: wallet, Quick Play, Zama relayer SDK, RiverBot, match, Verify
 │   ├── og.png                        link preview image
 │   └── contract/                     lobby address, ABIs, v1 reference hand
 ├── web/                              earlier React + Vite prototype of the table
@@ -245,7 +254,7 @@ cipherriver/
 
 ## Security
 
-This is a competition demo on a testnet. It has not been audited and is not endorsed or operated by Zama. Known limits: two seats per table, fixed 5/10 blinds, a demo rebuy, and no action timers. RiverBot's key lives in your browser's local storage and only ever holds the gas you send it; it returns the rest when you leave the table.
+This is a competition demo on a testnet. It has not been audited and is not endorsed or operated by Zama. Known limits: two seats per table, fixed 5/10 blinds, a demo rebuy, and no action timers. RiverBot's key and the optional Quick Play key live in your browser's local storage and only ever hold the Sepolia gas you send them; both return the rest when you leave the table.
 
 See [SECURITY.md](SECURITY.md) for the trust assumptions and how to report a vulnerability, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community guidelines.
 
