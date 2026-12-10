@@ -110,30 +110,55 @@ const S = {
 
 // ---------------------------------------------------------------- UI shell
 
+function logoSrc() {
+  return document.querySelector("header img")?.src || "";
+}
+
+const RANK_TXT = { 11: "J", 12: "Q", 13: "K", 14: "A" };
+const SUIT_TXT = { s: "♠", h: "♥", d: "♦", c: "♣" };
+const SUIT_CLS = { h: "text-[#e31b2f]", d: "text-[#ea580c]", s: "text-[#111827]", c: "text-[#111827]" };
+
+// Mini card face in the same style as the table's white cards.
+function miniCard(id, size = "md") {
+  const dims = size === "sm" ? "w-6 h-8 text-[10px]" : "w-7 h-9 text-[11px]";
+  if (id == null) {
+    return `<span class="card-cipher ${dims} rounded-md inline-flex items-center justify-center shrink-0"><svg class="w-3 h-3 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span>`;
+  }
+  const c = toCard(id);
+  return `<span class="${dims} rounded-md bg-white shadow-md inline-flex flex-col items-center justify-center leading-none font-black shrink-0 ${SUIT_CLS[c.s]}"><span>${RANK_TXT[c.r] || c.r}</span><span class="mt-0.5">${SUIT_TXT[c.s]}</span></span>`;
+}
+
+const sectionTitle = (t) => `<h3 class="text-[10px] font-bold uppercase tracking-wider text-white/50">${t}</h3>`;
+const statTile = (label, value, cls = "text-white") =>
+  `<div class="py-2 px-2 rounded-xl bg-black/30 border border-white/10 text-center min-w-0"><div class="text-[10px] text-white/50 uppercase tracking-wider">${label}</div><div class="text-sm font-extrabold mt-0.5 tabular-nums truncate ${cls}">${value}</div></div>`;
+const rankRow = (n, title, right, numCls = "text-rose-400") =>
+  `<div class="flex items-center justify-between gap-3 px-3 py-1.5 rounded-lg bg-white/[0.04]"><div class="flex items-center gap-2 min-w-0"><span class="w-4 shrink-0 text-[10px] font-bold ${numCls}">${n}</span><span class="font-semibold text-white truncate">${title}</span></div><span class="text-[11px] font-mono text-white/70 shrink-0">${right}</span></div>`;
+
 function mountUI() {
   document.body.insertAdjacentHTML(
     "beforeend",
     `
-  <div id="chain-status" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-3.5 py-2 rounded-xl bg-[#0d1520]/95 border border-emerald-400/30 shadow-2xl text-xs text-white flex items-center gap-2.5 backdrop-blur-md"></div>
+  <div id="chain-status" class="hidden fixed top-[68px] left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] h-9 px-3.5 rounded-xl bg-[#111923]/95 border border-white/10 shadow-xl text-xs font-semibold text-white/90 flex items-center gap-2.5 backdrop-blur-md"></div>
 
-  <div id="chain-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-4">
-    <div id="chain-modal-card" class="w-full sm:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#16222f] to-[#0f1822] border border-white/10 shadow-[0_30px_80px_rgba(0,0,0,0.6)]"></div>
+  <div id="chain-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center sm:p-4">
+    <div id="chain-modal-card" class="w-full sm:max-w-md max-h-[92vh] overflow-y-auto rounded-t-2xl sm:rounded-2xl bg-[#131e2b] border border-white/15 shadow-2xl"></div>
   </div>
 
-  <aside id="verify-drawer" class="hidden fixed inset-y-0 right-0 w-full sm:w-[420px] bg-[#0f1822]/97 border-l border-white/10 shadow-2xl backdrop-blur-md z-50 flex flex-col">
+  <aside id="verify-drawer" class="hidden fixed inset-y-0 right-0 w-full sm:w-[400px] bg-[#111a25]/95 border-l border-white/10 shadow-2xl backdrop-blur-md z-50 flex flex-col">
     <div class="px-4 py-3.5 border-b border-white/10 flex items-center justify-between">
       <div class="flex items-center gap-2">
-        <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-        <span class="text-xs font-bold uppercase tracking-wider text-white">Verify this hand</span>
+        <img data-logo alt="" class="w-5 h-5 rounded object-cover border border-white/15" />
+        <span class="text-xs font-bold uppercase tracking-wider text-white">Verify Hand</span>
       </div>
       <button data-close="verify-drawer" class="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition" aria-label="Close">
         <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
       </button>
     </div>
-    <div id="verify-body" class="flex-1 overflow-y-auto p-4 space-y-4 text-xs text-slate-200"></div>
+    <div id="verify-body" class="flex-1 overflow-y-auto p-3.5 space-y-4 text-xs text-slate-200"></div>
   </aside>`,
   );
 
+  document.querySelectorAll("img[data-logo]").forEach((img) => (img.src = logoSrc()));
   document.querySelectorAll("[data-close]").forEach((b) =>
     b.addEventListener("click", () => document.getElementById(b.dataset.close).classList.add("hidden")),
   );
@@ -166,7 +191,8 @@ function status(text, opts = {}) {
     : opts.error
       ? `<span class="w-2 h-2 rounded-full bg-rose-400 shrink-0"></span>`
       : `<span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>`;
-  el.className = el.className.replace(/border-(emerald|rose)-400\/30/, opts.error ? "border-rose-400/30" : "border-emerald-400/30");
+  el.classList.toggle("border-rose-400/40", Boolean(opts.error));
+  el.classList.toggle("border-white/10", !opts.error);
   el.innerHTML = `${spinner}<span class="leading-snug">${esc(text)}</span>${opts.hash ? `<span class="shrink-0">${txLink(opts.hash, "tx ↗")}</span>` : ""}`;
   el.classList.remove("hidden");
   if (opts.ttl) statusTimer = setTimeout(() => el.classList.add("hidden"), opts.ttl);
@@ -887,7 +913,7 @@ function updateChip() {
   const a = document.getElementById("contract-chip-link");
   if (!a || !S.lobby) return;
   a.href = `${EXPLORER}/address/${S.lobby.address}`;
-  a.textContent = `${short(S.lobby.address, 6, 4)} · table #${S.tableId}`;
+  a.textContent = short(S.lobby.address, 6, 4);
   const label = document.getElementById("onchain-label");
   if (label) label.textContent = `Table #${S.tableId}`;
 }
@@ -1178,29 +1204,22 @@ const ICONS = {
   close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
 };
 
-const chip = (text, tone = "slate") => {
-  const tones = {
-    slate: "bg-white/[0.06] text-white/70 border-white/10",
-    green: "bg-emerald-500/10 text-emerald-300 border-emerald-400/25",
-    amber: "bg-amber-500/10 text-amber-200 border-amber-400/25",
-    red: "bg-rose-500/10 text-rose-200 border-rose-400/25",
-  };
-  return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold tabular-nums ${tones[tone]}">${text}</span>`;
-};
-
-function modeCard({ act, icon, title, desc, chips, primary, extra = "", disabled = false }) {
-  const base = primary
-    ? "bg-gradient-to-br from-[#e31b2f] to-[#a81020] border-white/15 shadow-[0_12px_30px_rgba(227,27,47,0.28)] hover:brightness-110"
-    : "bg-white/[0.03] border-white/10 hover:bg-white/[0.06] hover:border-white/20";
-  return `<button data-act="${act}" ${extra} ${disabled ? "disabled" : ""} class="group w-full text-left rounded-2xl border ${base} p-4 transition disabled:opacity-40 disabled:pointer-events-none">
-    <div class="flex items-start gap-3.5">
-      <span class="w-10 h-10 shrink-0 rounded-xl ${primary ? "bg-white/15 text-white" : "bg-emerald-500/10 text-emerald-300"} flex items-center justify-center"><span class="w-5 h-5">${icon}</span></span>
-      <span class="flex-1 min-w-0">
-        <span class="flex items-center justify-between gap-2"><span class="text-[15px] font-extrabold text-white tracking-tight">${title}</span><span class="w-4 h-4 ${primary ? "text-white/80" : "text-white/40"} group-hover:translate-x-0.5 transition">${ICONS.arrow}</span></span>
-        <span class="block text-[12px] leading-snug ${primary ? "text-white/85" : "text-white/60"} mt-1">${desc}</span>
-        ${chips ? `<span class="flex flex-wrap gap-1.5 mt-2.5">${chips}</span>` : ""}
-      </span>
+function modalHeader(title) {
+  return `<div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between sticky top-0 bg-[#131e2b] z-10">
+    <div class="flex items-center gap-2.5">
+      <img src="${logoSrc()}" alt="" class="w-6 h-6 rounded-md object-cover border border-white/15" />
+      <h2 class="text-sm font-bold text-white tracking-tight">${title}</h2>
     </div>
+    <button data-act="close" class="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition" aria-label="Close"><span class="block w-4 h-4">${ICONS.close}</span></button>
+  </div>`;
+}
+
+// Big choice buttons, styled like the table's Raise and preset buttons.
+function choice({ act, title, sub, right, primary = false, extra = "" }) {
+  const cls = primary ? "btn-crimson text-white" : "bg-black/35 hover:bg-black/55 border border-white/10 text-white";
+  return `<button data-act="${act}" ${extra} class="${cls} w-full px-4 py-3 rounded-xl transition flex items-center justify-between gap-3 text-left">
+    <span class="min-w-0"><span class="block text-sm font-bold leading-tight">${title}</span><span class="block text-[11px] ${primary ? "text-white/85" : "text-white/55"} mt-0.5 leading-snug">${sub}</span></span>
+    ${right ? `<span class="shrink-0 text-right text-[11px] font-semibold tabular-nums ${primary ? "text-white/90" : "text-white/70"}">${right}</span>` : ""}
   </button>`;
 }
 
@@ -1219,16 +1238,6 @@ async function walletSnapshot() {
   }
 }
 
-function header(title, sub) {
-  return `<div class="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4">
-    <div class="flex items-center gap-3">
-      <span class="relative w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 flex items-center justify-center"><span class="w-5 h-5">${ICONS.lock}</span><span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#16222f]"></span></span>
-      <div><h2 class="text-[17px] font-black text-white tracking-tight leading-tight">${title}</h2><p class="text-[11.5px] text-white/55 mt-0.5">${sub}</p></div>
-    </div>
-    <button data-act="close" class="p-2 -mr-1 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition" aria-label="Close"><span class="block w-4 h-4">${ICONS.close}</span></button>
-  </div>`;
-}
-
 let modalNote = null;
 let modalCache = null;
 
@@ -1236,7 +1245,7 @@ async function openModal(note) {
   modalNote = note || null;
   document.getElementById("chain-modal").classList.remove("hidden");
   const card = document.getElementById("chain-modal-card");
-  if (!S.setup) card.innerHTML = header("Play on Sepolia", "Real hands · encrypted cards · Zama FHEVM") + `<div class="px-6 pb-8 text-white/50 text-xs">Loading…</div>`;
+  if (!S.setup) card.innerHTML = modalHeader("Play on Sepolia") + `<div class="p-4 text-white/50 text-xs">Loading…</div>`;
   let lobbyOk = true;
   try {
     await loadLobby();
@@ -1261,116 +1270,102 @@ function renderModal() {
     return;
   }
   const { lobbyOk, snap, fund } = modalCache;
-  let html = header("Play on Sepolia", "Real hands · encrypted cards · Zama FHEVM");
-  html += `<div class="px-5 sm:px-6 pb-5 space-y-4">`;
+  let html = modalHeader("Play on Sepolia") + `<div class="p-4 space-y-3.5 text-xs text-slate-200">`;
+  if (modalNote) html += `<div class="rounded-xl bg-rose-500/10 border border-rose-400/30 px-3 py-2.5 text-rose-100 leading-snug">${esc(modalNote)}</div>`;
 
-  if (modalNote) html += `<div class="rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2.5 text-[12px] text-rose-100 leading-snug">${esc(modalNote)}</div>`;
-
-  // wallet status
   if (!lobbyOk) {
-    html += `<div class="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3.5 py-3 text-[12px] text-amber-100">The Sepolia lobby is not deployed for this site yet. Practice mode still works.</div></div>`;
-    card.innerHTML = html;
+    card.innerHTML = html + `<div class="rounded-xl bg-black/45 border border-white/15 p-3 text-white/80">The Sepolia lobby is not deployed for this site yet. Practice mode still works.</div></div>`;
     return;
   }
-  if (!snap.wallet) {
-    html += `<div class="rounded-2xl border border-amber-400/25 bg-amber-500/[0.08] p-4">
-      <div class="text-[13px] font-bold text-amber-100">No wallet found</div>
-      <div class="text-[12px] text-amber-100/75 mt-1 leading-snug">Install MetaMask (or any EVM wallet), switch it to Sepolia, then grab free test ETH.</div>
-      <div class="flex gap-2 mt-3"><a href="https://metamask.io/download/" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white">Get MetaMask ↗</a><a href="${FAUCET_URL}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white">Sepolia faucet ↗</a></div>
-    </div>`;
-  } else {
-    const balEth = snap.bal != null ? Number(ethers.formatEther(snap.bal)) : null;
-    const needEth = fund != null ? Number(ethers.formatEther(fund + ethers.parseEther("0.002"))) : null;
-    const low = balEth != null && needEth != null && balEth < needEth;
-    html += `<div class="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/[0.08] px-4 py-3">
-      <div class="flex items-center gap-2.5 min-w-0">
-        <span class="w-2 h-2 rounded-full ${snap.connected ? (snap.chainOk ? "bg-emerald-400" : "bg-amber-400") : "bg-white/30"}"></span>
-        <div class="min-w-0">
-          <div class="text-[12.5px] font-bold text-white truncate">${snap.connected ? short(snap.addr, 6, 4) : "Wallet not connected"}</div>
-          <div class="text-[11px] text-white/50">${snap.connected ? (snap.chainOk ? "Sepolia" : "Wrong network · we will switch you") : "Connects when you pick a mode"}</div>
-        </div>
-      </div>
-      ${snap.connected ? `<div class="text-right"><div class="text-[13px] font-extrabold tabular-nums ${low ? "text-amber-300" : "text-white"}">${balEth.toFixed(4)} ETH</div><div class="text-[10.5px] text-white/45">${low ? `<a class="underline hover:text-white" href="${FAUCET_URL}" target="_blank" rel="noopener">low · get test ETH</a>` : "Sepolia balance"}</div></div>` : `<button data-act="connect" class="px-3.5 py-2 rounded-xl bg-white text-[#111827] text-[12px] font-extrabold hover:bg-white/90 transition">Connect</button>`}
-    </div>`;
 
+  const balEth = snap.bal != null ? Number(ethers.formatEther(snap.bal)) : null;
+  const needEth = fund != null ? Number(ethers.formatEther(fund + ethers.parseEther("0.002"))) : null;
+  const low = balEth != null && needEth != null && balEth < needEth;
+
+  if (!snap.wallet) {
+    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", "None", "text-white/60")}${statTile("Network", "Sepolia")}${statTile("Balance", "—", "text-white/60")}</div>
+      <div class="rounded-xl bg-black/45 border border-white/15 p-3 flex items-center justify-between gap-3">
+        <span class="text-white/80 leading-snug">Install MetaMask, switch to Sepolia and grab free test ETH.</span>
+        <span class="flex gap-1.5 shrink-0"><a href="https://metamask.io/download/" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-white/10 font-semibold text-white">Wallet ↗</a><a href="${FAUCET_URL}" target="_blank" rel="noopener" class="px-2.5 py-1.5 rounded-lg bg-black/35 hover:bg-black/55 border border-white/10 font-semibold text-white">Faucet ↗</a></span>
+      </div>`;
+  } else if (!snap.connected) {
+    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", `<button data-act="connect" class="text-emerald-300 hover:text-emerald-200">Connect</button>`)}${statTile("Network", "Sepolia")}${statTile("Balance", "—", "text-white/60")}</div>`;
+  } else {
+    html += `<div class="grid grid-cols-3 gap-2">${statTile("Wallet", short(snap.addr, 5, 3))}${statTile("Network", snap.chainOk ? "Sepolia" : "Switch", snap.chainOk ? "text-white" : "text-amber-300")}${statTile("Balance", balEth.toFixed(3), low ? "text-amber-300" : "text-white")}</div>`;
+    if (low) html += `<div class="rounded-xl bg-amber-500/10 border border-amber-400/30 px-3 py-2 text-amber-100 flex items-center justify-between gap-2"><span>You need about ${needEth.toFixed(3)} Sepolia ETH to play RiverBot.</span><a class="underline font-semibold shrink-0" href="${FAUCET_URL}" target="_blank" rel="noopener">Faucet ↗</a></div>`;
+  }
+
+  if (snap.wallet) {
     const params = new URLSearchParams(location.search);
     const linked = Number(params.get("table")) || null;
     const last = store("cr.lastTable");
     const lastId = last && last.startsWith(S.lobby.address + ":") ? Number(last.split(":")[1]) : null;
-    const fundTxt = fund != null ? `≈ ${Number(ethers.formatEther(fund)).toFixed(3)} ETH bot gas · refundable` : "bot gas · refundable";
-
-    html += `<div class="space-y-2.5">`;
+    const gas = fund != null ? `≈ ${Number(ethers.formatEther(fund)).toFixed(3)} ETH` : "";
+    html += `<div class="space-y-2">`;
     if (CR.mode === "chain" && S.tableId) {
-      html += modeCard({ act: "invite", icon: ICONS.link, title: `Table #${S.tableId}`, desc: "Copy the invite link for this table.", chips: chip("you are seated", "green") });
-      html += modeCard({ act: "leave", icon: ICONS.arrow, title: "Leave table", desc: S.bot ? "Back to practice. RiverBot sends its leftover gas back to your wallet." : "Back to practice mode." });
+      html += choice({ act: "invite", title: `Table #${S.tableId}`, sub: "Copy the invite link for this table", right: "Copy" });
+      html += choice({ act: "leave", title: "Leave Table", sub: S.bot ? "RiverBot returns its leftover gas to you" : "Back to practice mode", right: "Exit" });
     } else {
-      if (linked) html += modeCard({ act: "join", icon: ICONS.friend, title: `Join table #${linked}`, desc: "Take the open seat, or resume if you are already seated.", chips: chip("invite link", "green"), primary: true, extra: `data-table="${linked}"` });
-      html += modeCard({ act: "bot", icon: ICONS.bot, title: "Play RiverBot", desc: "Your own table against a throwaway bot wallet in this browser. It calls every bet and never decrypts its cards.", chips: chip("2 wallet confirms to start") + chip(fundTxt, low_(fund, snap) ? "amber" : "slate"), primary: !linked });
-      html += modeCard({ act: "friend", icon: ICONS.friend, title: "Play a friend", desc: "Open a table and share the link. Each of you can decrypt only your own two cards.", chips: chip("1 wallet confirm") + chip("both need Sepolia ETH") });
-      if (lastId && lastId !== linked) html += `<button data-act="join" data-table="${lastId}" class="w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-[12.5px] font-semibold text-white/75 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 transition"><span>Resume table #${lastId}</span><span class="w-4 h-4">${ICONS.arrow}</span></button>`;
+      if (linked) html += choice({ act: "join", title: `Join Table #${linked}`, sub: "Take the open seat, or resume if you are seated", right: "Invite", primary: true, extra: `data-table="${linked}"` });
+      html += choice({ act: "bot", title: "Play RiverBot", sub: "Your own table · bot calls every bet, never peeks", right: gas ? `${gas}<br><span class="opacity-70 font-medium">gas · refundable</span>` : "", primary: !linked });
+      html += choice({ act: "friend", title: "Play a Friend", sub: "Share a link · each decrypts only their own cards", right: "1 confirm" });
+      if (lastId && lastId !== linked) html += choice({ act: "join", title: `Resume Table #${lastId}`, sub: "Pick up where you left off", right: "Resume", extra: `data-table="${lastId}"` });
     }
     html += `</div>`;
   }
 
-  // how it works
-  const how = [
-    [ICONS.lock, "Encrypted deal", "Cards are euint8 ciphertexts from FHE.randEuint8"],
-    [ICONS.eye, "Only you see yours", "ACL grants your wallet alone"],
-    [ICONS.shield, "Proven showdown", "Pot pays after the KMS proof checks"],
-  ];
-  html += `<div class="grid grid-cols-3 gap-2 pt-1">${how
-    .map(([ic, t, d]) => `<div class="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5"><span class="block w-4 h-4 text-emerald-300 mb-1.5">${ic}</span><div class="text-[11px] font-bold text-white leading-tight">${t}</div><div class="text-[10px] text-white/45 leading-snug mt-0.5">${d}</div></div>`)
-    .join("")}</div>`;
+  html += `<div class="space-y-1.5">
+    ${sectionTitle("How it stays fair")}
+    ${rankRow(1, "Encrypted deal", "FHE.randEuint8")}
+    ${rankRow(2, "Only you see your cards", "ACL · your wallet")}
+    ${rankRow(3, "Proven showdown", "KMS proof check")}
+  </div>`;
 
-  html += `<div class="flex items-center justify-between text-[11px] text-white/45 pt-1">
-    <span class="flex items-center gap-1.5">Lobby ${addrLink(S.lobby.address)} ${chip("verified", "green")}</span>
+  html += `<div class="pt-2 border-t border-white/10 flex flex-wrap items-center justify-center gap-3 text-[11px] text-white/65">
+    <span>Lobby ${addrLink(S.lobby.address)}</span>
+    <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">Verified</span>
     <a class="hover:text-white" href="${SOURCE_URL}" target="_blank" rel="noopener">Source ↗</a>
   </div></div>`;
   card.innerHTML = html;
 }
 
-function low_(fund, snap) {
-  return fund != null && snap?.bal != null && snap.bal < fund + ethers.parseEther("0.002");
-}
-
 function setupHTML() {
   const st = S.setup;
   const steps = SETUP_STEPS[st.kind];
-  const title = st.done ? (st.kind === "bot" ? "You're in. Good luck." : "Table open") : st.kind === "bot" ? "Setting up your table" : "Opening your table";
-  let html = header(title, S.tableId ? `Table #${S.tableId} · Sepolia` : "Sepolia");
-  html += `<div class="px-5 sm:px-6 pb-6"><ol class="relative space-y-1">`;
+  const title = st.done ? (st.kind === "bot" ? "You're In · Good Luck" : "Table Open") : st.kind === "bot" ? "Setting Up Your Table" : "Opening Your Table";
+  let html = modalHeader(title) + `<div class="p-4 space-y-3.5 text-xs text-slate-200">`;
+  const doneCount = steps.filter(([id]) => st.status[id] === "done").length;
+  html += `<div class="grid grid-cols-3 gap-2">${statTile("Table", S.tableId ? `#${S.tableId}` : "—")}${statTile("Network", "Sepolia")}${statTile("Progress", `${doneCount} / ${steps.length}`, st.error ? "text-rose-300" : doneCount === steps.length ? "text-emerald-300" : "text-white")}</div>`;
+  html += `<div class="space-y-1.5">`;
   steps.forEach(([id, label, hint], i) => {
-    const s = st.status[id] || "todo";
-    const dot =
-      s === "done"
-        ? `<span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[13px] font-black">✓</span>`
-        : s === "active"
-          ? `<span class="w-7 h-7 rounded-full border-2 border-emerald-400/30 border-t-emerald-300 animate-spin"></span>`
-          : s === "error"
-            ? `<span class="w-7 h-7 rounded-full bg-rose-500 text-white flex items-center justify-center text-[13px] font-black">!</span>`
-            : `<span class="w-7 h-7 rounded-full border border-white/15 text-white/40 flex items-center justify-center text-[11px] font-bold">${i + 1}</span>`;
+    const state = st.status[id] || "todo";
+    const badge =
+      state === "done"
+        ? `<span class="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>`
+        : state === "active"
+          ? `<span class="w-5 h-5 rounded-full border-2 border-white/20 border-t-white animate-spin shrink-0"></span>`
+          : state === "error"
+            ? `<span class="w-5 h-5 rounded-full bg-[#e31b2f] text-white flex items-center justify-center text-[10px] font-black shrink-0">!</span>`
+            : `<span class="w-5 h-5 rounded-full bg-black/30 border border-white/10 text-rose-400 flex items-center justify-center text-[10px] font-bold shrink-0">${i + 1}</span>`;
     const hash = st.hash[id];
-    html += `<li class="flex items-center gap-3.5 rounded-xl px-3 py-2.5 ${s === "active" ? "bg-white/[0.05]" : ""}">
-      ${dot}
-      <div class="flex-1 min-w-0">
-        <div class="text-[13px] font-bold ${s === "todo" ? "text-white/45" : "text-white"}">${label}</div>
-        <div class="text-[11px] ${s === "active" ? "text-emerald-300/90" : "text-white/40"}">${s === "active" && /Wallet/.test(hint) ? "Confirm in your wallet…" : hint}</div>
-      </div>
-      ${hash ? `<span class="text-[11px]">${txLink(hash, "tx ↗")}</span>` : ""}
-    </li>`;
+    const sub = state === "active" && /Wallet/.test(hint) ? "Confirm in your wallet…" : hint;
+    html += `<div class="flex items-center justify-between gap-3 px-3 py-2 rounded-lg ${state === "active" ? "bg-white/[0.08] ring-1 ring-white/15" : "bg-white/[0.04]"}">
+      <div class="flex items-center gap-2.5 min-w-0">${badge}<div class="min-w-0"><div class="font-semibold ${state === "todo" ? "text-white/50" : "text-white"}">${label}</div><div class="text-[10.5px] ${state === "active" ? "text-amber-200" : "text-white/45"}">${sub}</div></div></div>
+      ${hash ? `<span class="text-[11px] shrink-0">${txLink(hash, "tx ↗")}</span>` : ""}
+    </div>`;
   });
-  html += `</ol>`;
-  if (st.note) html += `<div class="mt-3 rounded-xl bg-black/30 border border-white/10 px-3 py-2 font-mono text-[11px] text-emerald-200 break-all">${esc(st.note)}</div>`;
+  html += `</div>`;
+  if (st.note) html += `<div class="rounded-xl bg-black/30 border border-white/10 px-3 py-2 font-mono text-[11px] text-emerald-200 break-all">${esc(st.note)}</div>`;
   if (st.error) {
-    html += `<div class="mt-3 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2.5 text-[12px] text-rose-100 leading-snug">${esc(st.error)}</div>
-      <div class="grid grid-cols-2 gap-2 mt-3">
-        <button data-act="setup-close" class="py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[12.5px] font-bold text-white transition">${S.tableId ? "Go to table" : "Close"}</button>
-        <button data-act="${st.kind}" class="py-2.5 rounded-xl btn-crimson text-[12.5px] font-bold text-white transition">Start over</button>
+    html += `<div class="rounded-xl bg-rose-500/10 border border-rose-400/30 px-3 py-2.5 text-rose-100 leading-snug">${esc(st.error)}</div>
+      <div class="grid grid-cols-2 gap-2">
+        <button data-act="setup-close" class="btn-fold py-2.5 rounded-xl text-rose-100 text-sm font-bold transition">${S.tableId ? "Go to Table" : "Close"}</button>
+        <button data-act="${st.kind}" class="btn-crimson py-2.5 rounded-xl text-white text-sm font-bold transition">Start Over</button>
       </div>`;
   } else if (st.done) {
-    html += `<button data-act="setup-close" class="mt-4 w-full py-2.5 rounded-xl btn-crimson text-[13px] font-bold text-white">Go to the table</button>`;
+    html += `<button data-act="setup-close" class="btn-crimson w-full py-2.5 rounded-xl text-white text-sm font-bold transition">Go to the Table</button>`;
   } else {
-    html += `<p class="mt-4 text-[11px] text-white/40 leading-snug">Each step is a real Sepolia transaction. Keep this tab open; blocks take about 12 seconds.</p>`;
+    html += `<div class="pt-2 border-t border-white/10 text-center text-[11px] text-white/55">Each step is a real Sepolia transaction · blocks take ~12s</div>`;
   }
   return html + `</div>`;
 }
@@ -1436,26 +1431,39 @@ async function openVerify() {
 }
 
 function slotRow(i, handle, value, access) {
-  const label = i < 2 ? `Seat 0 hole ${i + 1}` : i < 4 ? `Seat 1 hole ${i - 1}` : ["Flop 1", "Flop 2", "Flop 3", "Turn", "River"][i - 4];
-  const card = value == null ? `<span class="text-white/35">sealed</span>` : `<span class="font-bold text-white">${cardText(value)}</span>`;
-  return `<div class="grid grid-cols-[86px_1fr_52px] gap-2 items-center px-2.5 py-1.5 rounded-lg bg-white/[0.04]">
-    <div><div class="text-white/80 font-semibold text-[11px]">${label}</div><div class="text-[10px] text-white/40">${access}</div></div>
-    <div class="font-mono text-[10px] text-emerald-200/80 truncate" title="${handle}">${handle === ZERO ? "not dealt" : handle.slice(0, 18) + "…"}</div>
-    <div class="text-right">${card}</div>
+  const label = i < 2 ? `Seat 0 · Hole ${i + 1}` : i < 4 ? `Seat 1 · Hole ${i - 1}` : ["Flop 1", "Flop 2", "Flop 3", "Turn", "River"][i - 4];
+  return `<div class="flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg bg-white/[0.04]">
+    ${miniCard(value, "sm")}
+    <div class="flex-1 min-w-0"><div class="font-semibold text-white text-[11px]">${label}</div><div class="text-[10px] text-white/45">${access}</div></div>
+    <div class="font-mono text-[10px] text-emerald-200/80 truncate max-w-[45%]" title="${handle}">${handle === ZERO ? "not dealt" : handle.slice(0, 14) + "…"}</div>
   </div>`;
 }
 
 function check(ok, text) {
-  const icon = ok === true ? "✓" : ok === false ? "✗" : "…";
-  const cls = ok === true ? "text-emerald-300" : ok === false ? "text-rose-300" : "text-white/50";
-  return `<div class="flex gap-2"><span class="${cls} font-bold w-3 shrink-0">${icon}</span><span class="text-white/80 leading-snug">${text}</span></div>`;
+  const badge =
+    ok === true
+      ? `<span class="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-black shrink-0">✓</span>`
+      : ok === false
+        ? `<span class="w-5 h-5 rounded-full bg-[#e31b2f] text-white flex items-center justify-center text-[10px] font-black shrink-0">✗</span>`
+        : `<span class="w-5 h-5 rounded-full border-2 border-white/20 border-t-white animate-spin shrink-0"></span>`;
+  return `<div class="flex gap-2.5 px-3 py-2 rounded-lg bg-white/[0.04]">${badge}<span class="text-white/80 leading-snug">${text}</span></div>`;
+}
+
+function glance(values, known) {
+  const v = (i) => (values ? values[i] : known(i));
+  const seat = (a, b, name) => `<div class="flex flex-col items-center gap-1"><div class="flex gap-1">${miniCard(v(a))}${miniCard(v(b))}</div><div class="text-[10px] text-white/55 font-semibold">${name}</div></div>`;
+  return `<div class="rounded-xl bg-black/30 border border-white/10 p-3 flex items-center justify-between gap-2">
+    ${seat(0, 1, esc(who(0)))}
+    <div class="flex flex-col items-center gap-1"><div class="flex gap-1">${[4, 5, 6, 7, 8].map((i) => miniCard(v(i), "sm")).join("")}</div><div class="text-[10px] text-white/55 font-semibold">Board</div></div>
+    ${seat(2, 3, esc(who(1)))}
+  </div>`;
 }
 
 function chainVerifyHTML() {
   const v = S.view;
   const hs = hands();
   const h = hs.filter((x) => x.settled || x.voided).pop() || hs[hs.length - 1];
-  if (!h) return `<div class="text-white/60">No hand dealt yet at table #${S.tableId}.</div>`;
+  if (!h) return `<div class="rounded-xl bg-black/45 border border-white/15 p-3 text-white/70">No hand dealt yet at table #${S.tableId}.</div>`;
   const isCurrent = h.handNo === v.handNo;
   const handles = S.handHandles.get(h.handNo) || (isCurrent ? v.handles : null);
   const values = h.reveal?.values || null;
@@ -1469,24 +1477,26 @@ function chainVerifyHTML() {
     return x ?? null;
   };
 
-  let html = `<div class="text-[11px] text-white/55">Table #${S.tableId} · hand #${h.handNo} · lobby ${addrLink(S.lobby.address)} · <a class="text-emerald-300 hover:underline" href="${SOURCE_URL}" target="_blank" rel="noopener">source</a></div>`;
+  const pot = h.settled?.pot ?? (isCurrent ? v.contributed[0] + v.contributed[1] : 0);
+  let html = `<div class="grid grid-cols-3 gap-2">${statTile("Table", `#${S.tableId}`)}${statTile("Hand", `#${h.handNo}`)}${statTile("Pot", pot)}</div>`;
+  html += glance(values, known);
 
-  html += `<section class="space-y-1.5"><h3 class="text-[11px] font-bold uppercase tracking-wider text-white/70">1 · What was encrypted</h3>`;
+  html += `<section class="space-y-1.5">${sectionTitle("1 · What was encrypted")}`;
   if (handles) for (let i = 0; i < 9; i++) html += slotRow(i, handles[i], known(i), access(i));
   else html += `<div class="text-white/50">Handles for this hand were replaced by the next deal.</div>`;
-  html += `<p class="text-[11px] text-white/50 leading-relaxed">Each value is a 32-byte handle to an FHE ciphertext held by the Zama coprocessor. Hole cards carry an ACL grant for their seat only; board cards are opened with <span class="font-mono">makePubliclyDecryptable</span> street by street.</p></section>`;
+  html += `<p class="text-[11px] text-white/45 leading-relaxed px-1">Each value is a 32-byte handle to an FHE ciphertext held by the Zama coprocessor. Hole cards carry an ACL grant for their seat only; board cards are opened with <span class="font-mono">makePubliclyDecryptable</span> street by street.</p></section>`;
 
-  html += `<section class="space-y-1.5"><h3 class="text-[11px] font-bold uppercase tracking-wider text-white/70">2 · On-chain timeline</h3>`;
+  html += `<section class="space-y-1.5">${sectionTitle("2 · On-chain timeline")}`;
   const rows = [[`Deal · 4 hole cards drawn encrypted`, h.deal]];
   for (const s of h.streets) rows.push([`${PHASE_NAME[s.phase]} · card drawn + made public`, s.hash]);
   if (h.ready) rows.push(["Showdown opened · all 9 cards decryptable", h.ready]);
   if (h.reveal) rows.push(["KMS proof checked · cards revealed", h.reveal.hash]);
   if (h.settled) rows.push([`Pot ${h.settled.pot} paid`, h.settled.hash]);
   if (h.voided) rows.push([`Hand voided · ${h.voided.refund} refunded`, h.voided.hash]);
-  html += rows.map(([t, hash]) => `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04]"><span class="text-white/80">${t}</span>${txLink(hash)}</div>`).join("");
+  html += rows.map(([t, hash], i) => rankRow(i + 1, t, txLink(hash, short(hash, 6, 4)), "text-emerald-400")).join("");
   html += `</section>`;
 
-  html += `<section class="space-y-2"><h3 class="text-[11px] font-bold uppercase tracking-wider text-white/70">3 · Fairness checks</h3>`;
+  html += `<section class="space-y-1.5">${sectionTitle("3 · Fairness checks")}`;
   html += check(true, `Cards come from <span class="font-mono">FHE.randEuint8</span> inside the deal transaction. Duplicates are rejected under encryption, so nobody (including whoever sends the deal) sees or picks a card.`);
   if (h.reveal) {
     const all = h.reveal.values.map((id) => toCard(id));
@@ -1496,7 +1506,7 @@ function chainVerifyHTML() {
     const local = cmp > 0 ? 0 : cmp < 0 ? 1 : 2;
     html += check(true, `The contract accepted the reveal only after <span class="font-mono">FHE.checkSignatures</span> verified the KMS proof that these 9 values decrypt these 9 handles. A forged card reverts.`);
     html += check(local === h.reveal.winner, `Independent check in your browser: seat 0 has ${e0.name}, seat 1 has ${e1.name} → ${local === 2 ? "split" : "seat " + local} wins. The contract said ${h.reveal.winner === 2 ? "split" : "seat " + h.reveal.winner}.`);
-    html += `<div id="verify-recheck">${handles ? `<button data-vact="recheck" class="mt-1 w-full py-2 rounded-lg bg-black/35 hover:bg-black/55 border border-white/10 text-white font-semibold transition">Re-decrypt the 9 handles with the Zama relayer now</button>` : ""}</div>`;
+    html += `<div id="verify-recheck">${handles ? `<button data-vact="recheck" class="btn-call mt-1 w-full py-2.5 rounded-xl text-white text-sm font-bold transition">Re-decrypt All 9 Cards Now</button>` : ""}</div>`;
   } else if (h.settled) {
     html += check(true, "Won by fold: the pot moved without revealing any hole card. Those cards stay encrypted forever.");
   } else {
@@ -1507,22 +1517,33 @@ function chainVerifyHTML() {
 }
 
 function practiceVerifyHTML(ref) {
-  let html = `<div class="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-amber-100 leading-relaxed">You are in <b>practice mode</b>: this table deals from a local deck. Use <b>Play on Sepolia</b> to play an encrypted hand you can verify yourself.</div>`;
+  let html = `<div class="rounded-xl bg-black/45 border border-white/15 p-3 flex items-center justify-between gap-3">
+    <div><div class="text-sm font-extrabold text-white">Practice mode</div><div class="text-white/65 mt-0.5 leading-snug">This table deals from a local deck. Play on Sepolia to verify your own encrypted hand.</div></div>
+    <button data-vact="sepolia" class="btn-crimson shrink-0 px-3 py-2 rounded-lg text-white font-bold">Play</button>
+  </div>`;
   if (!ref) return html;
   const values = ref.cards;
-  html += `<div class="text-[11px] text-white/55">Reference: hand #${ref.handNo} played on the v1 table ${addrLink(ref.contract)} on ${esc(String(ref.playedAt).slice(0, 10))}.</div>`;
-  html += `<section class="space-y-1.5"><h3 class="text-[11px] font-bold uppercase tracking-wider text-white/70">Encrypted slots</h3>`;
-  for (let i = 0; i < 9; i++) html += slotRow(i, (ref.handles || [])[i] || ZERO, values[i], "public at showdown");
-  html += `</section><section class="space-y-1.5"><h3 class="text-[11px] font-bold uppercase tracking-wider text-white/70">Transactions</h3>`;
-  for (const [k, hash] of Object.entries(ref.txs || {})) {
-    html += `<div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white/[0.04]"><span class="text-white/80 font-mono text-[11px]">${esc(k)}</span>${txLink(hash)}</div>`;
-  }
+  html += `<div class="grid grid-cols-3 gap-2">${statTile("Table", "v1")}${statTile("Hand", `#${ref.handNo}`)}${statTile("Pot", ref.pot ?? "—")}</div>`;
+  html += `<p class="text-[11px] text-white/45 px-1">Reference hand played on the v1 table ${addrLink(ref.contract)} on ${esc(String(ref.playedAt).slice(0, 10))}.</p>`;
+  html += `<div class="rounded-xl bg-black/30 border border-white/10 p-3 flex items-center justify-between gap-2">
+    <div class="flex flex-col items-center gap-1"><div class="flex gap-1">${miniCard(values[0])}${miniCard(values[1])}</div><div class="text-[10px] text-white/55 font-semibold">Seat 0</div></div>
+    <div class="flex flex-col items-center gap-1"><div class="flex gap-1">${[4, 5, 6, 7, 8].map((i) => miniCard(values[i], "sm")).join("")}</div><div class="text-[10px] text-white/55 font-semibold">Board</div></div>
+    <div class="flex flex-col items-center gap-1"><div class="flex gap-1">${miniCard(values[2])}${miniCard(values[3])}</div><div class="text-[10px] text-white/55 font-semibold">Seat 1</div></div>
+  </div>`;
+  html += `<section class="space-y-1.5">${sectionTitle("Encrypted slots")}`;
+  for (let i = 0; i < 9; i++) html += slotRow(i, (ref.handles || [])[i] || ZERO, values[i], "opened at showdown");
+  html += `</section><section class="space-y-1.5">${sectionTitle("Transactions")}`;
+  Object.entries(ref.txs || {}).forEach(([k, hash], i) => (html += rankRow(i + 1, esc(k), txLink(hash, short(hash, 6, 4)), "text-emerald-400")));
   html += `</section>`;
   return html;
 }
 
 async function onVerifyClick(e) {
   const b = e.target.closest("[data-vact]");
+  if (b?.dataset.vact === "sepolia") {
+    document.getElementById("verify-drawer").classList.add("hidden");
+    return openModal();
+  }
   if (!b || b.dataset.vact !== "recheck") return;
   const box = document.getElementById("verify-recheck");
   const hs = hands();
