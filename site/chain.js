@@ -910,10 +910,7 @@ function bannerFor(v, hand, winner, pot, me, winReason) {
 }
 
 function updateChip() {
-  const a = document.getElementById("contract-chip-link");
-  if (!a || !S.lobby) return;
-  a.href = `${EXPLORER}/address/${S.lobby.address}`;
-  a.textContent = short(S.lobby.address, 6, 4);
+  CR.setModeLabel?.(`Sepolia · Table #${S.tableId}`, true);
   const label = document.getElementById("onchain-label");
   if (label) label.textContent = `Table #${S.tableId}`;
 }
