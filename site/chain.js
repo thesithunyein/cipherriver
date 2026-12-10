@@ -21,6 +21,8 @@ const SDK_VERSION = "0.4.1";
 const SDK_BASE = `https://cdn.jsdelivr.net/npm/@zama-fhe/relayer-sdk@${SDK_VERSION}/bundle/`;
 const CHAIN_ID = TEST?.chainId ?? 11155111;
 const READ_RPC = TEST?.rpcUrl ?? "https://ethereum-sepolia-rpc.publicnode.com";
+// Backups used only when the main public RPC cannot be reached ("Failed to fetch", timeouts, rate limits).
+const BACKUP_RPCS = TEST ? [] : ["https://sepolia.drpc.org", "https://1rpc.io/sepolia", "https://sepolia.gateway.tenderly.co"];
 const EXPLORER = "https://sepolia.etherscan.io";
 const SOURCE_URL = "https://github.com/thesithunyein/cipherriver/blob/main/contracts/contracts/CipherRiverLobby.sol";
 const FAUCET_URL = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
@@ -97,7 +99,7 @@ const S = {
   counted: new Set(),
   stats: { won: 0, streak: 0 },
   pending: null,
-  busy: { hole: false, board: false, bot: false, showdown: false, deal: false },
+  busy: { hole: false, board: false, bot: false, showdown: false, deal: false, join: false },
   authDeclined: false,
   storyCounted: new Set(),
   liveHands: new Set(), // hands we saw in progress, so effects never fire for old results on load
@@ -221,10 +223,54 @@ async function loadLobby() {
   return (S.lobby = { address: ethers.getAddress(j.address), deployBlock: Number(j.deployBlock || 0) });
 }
 
+// A JSON-RPC provider that survives a flaky public endpoint: a request that fails in transport
+// (not a contract revert) is retried, then sent to the next RPC on the list. It stays on a backup
+// for a minute before trying the main one again.
+function resilientProvider(urls) {
+  const opts = { staticNetwork: true, cacheTimeout: -1 }; // no request cache: state must be read fresh after every transaction
+  const nodes = urls.map((u) => new ethers.JsonRpcProvider(u, CHAIN_ID, opts));
+  let current = 0;
+  let since = 0;
+  const transport = (e) => !e?.error && /failed to fetch|network|timeout|ECONN|socket|429|502|503|504|rate limit|load failed|bad response|SERVER_ERROR|missing response/i.test(`${e?.code || ""} ${e?.message || ""} ${e?.shortMessage || ""}`);
+  class Resilient extends ethers.JsonRpcProvider {
+    async _send(payload) {
+      if (current && Date.now() - since > 60_000) current = 0;
+      const raws = (Array.isArray(payload) ? payload : [payload]).filter((p) => p.method === "eth_sendRawTransaction");
+      let lastErr = null;
+      for (let attempt = 0; attempt < nodes.length * 2; attempt++) {
+        const i = (current + Math.floor(attempt / 2)) % nodes.length;
+        try {
+          const out = await nodes[i]._send(payload);
+          if (i !== current) {
+            current = i;
+            since = Date.now();
+          }
+          // A raw transaction that reached a node before the connection dropped comes back as "already known" on the retry.
+          if (lastErr && raws.length) {
+            for (const r of out) {
+              const req = raws.find((p) => p.id === r.id);
+              if (req && r.error && /already known|known transaction|nonce too low/i.test(r.error.message || "")) {
+                delete r.error;
+                r.result = ethers.keccak256(req.params[0]);
+              }
+            }
+          }
+          return out;
+        } catch (e) {
+          if (!transport(e)) throw e;
+          lastErr = e;
+          await sleep(attempt % 2 ? 300 : 900);
+        }
+      }
+      throw lastErr;
+    }
+  }
+  return new Resilient(urls[0], CHAIN_ID, opts);
+}
+
 function readSide() {
   if (!S.provider) {
-    // no request cache: balances and table state must be read fresh after every transaction
-    S.provider = new ethers.JsonRpcProvider(READ_RPC, CHAIN_ID, { staticNetwork: true, cacheTimeout: -1 });
+    S.provider = resilientProvider([READ_RPC, ...BACKUP_RPCS]);
     S.read = new ethers.Contract(S.lobby.address, ABI, S.provider);
   }
 }
@@ -619,6 +665,24 @@ function botDecision(f, b) {
   return { action: 1 };
 }
 
+// RiverBot was funded for this table but its seat never went through (a dropped connection
+// during setup): take the seat now, then deal.
+async function botRejoin() {
+  const v = S.view;
+  if (!S.bot || S.busy.join || S.botBroke || S.setup) return;
+  if (S.seat !== 0 || v.seats[1] !== ethers.ZeroAddress || v.phase !== PHASE.Waiting) return;
+  S.busy.join = true;
+  try {
+    await send("takes its seat", "bot", "joinTable", [S.tableId]);
+    await deal();
+  } catch (_) {
+    /* the status bar shows why; the next poll tries again */
+    await sleep(4000);
+  } finally {
+    S.busy.join = false;
+  }
+}
+
 async function botTurn() {
   const v = S.view;
   const b = botSeat();
@@ -802,6 +866,7 @@ async function refresh() {
     // background work: none of these block the poll loop
     if (S.seat >= 0) decryptHole();
     decryptBoard();
+    botRejoin();
     botTurn();
     runShowdown();
   } catch (e) {
@@ -1396,16 +1461,22 @@ async function openWithBot(quick = false) {
   }
 
   await enterTable(tableId, rc.blockNumber);
-  step("join", "active");
-  const jr = await send("joins your table", "bot", "joinTable", [tableId]);
-  step("join", "done", jr.hash);
-
-  step("deal", "active");
-  const dr = await deal();
-  if (!dr) throw new Error("The deal did not go through. Press Deal on the table to retry.");
-  step("deal", "done", dr.hash);
-  step("decrypt", "active");
-  await refresh();
+  // the rest can be retried from the modal without opening a new table
+  S.setup.resume = async () => {
+    if (S.setup.status.join !== "done") {
+      step("join", "active");
+      const seated = normalize(await S.read.tableState(tableId)).seats[1] !== ethers.ZeroAddress;
+      const jr = seated ? null : await send("joins your table", "bot", "joinTable", [tableId]);
+      step("join", "done", jr?.hash);
+    }
+    step("deal", "active");
+    const dr = await deal();
+    if (!dr) throw new Error("The deal did not go through. Press Try again.");
+    step("deal", "done", dr.hash);
+    step("decrypt", "active");
+    await refresh();
+  };
+  await S.setup.resume();
 }
 
 async function openForFriend() {
@@ -1712,7 +1783,7 @@ function setupHTML() {
     html += `<div class="rounded-xl bg-rose-500/10 border border-rose-400/30 px-3 py-2.5 text-rose-100 leading-snug">${esc(st.error)}</div>
       <div class="grid grid-cols-2 gap-2">
         <button data-act="setup-close" class="btn-fold py-2.5 rounded-xl text-rose-100 text-sm font-bold transition">${S.tableId ? "Go to Table" : "Close"}</button>
-        <button data-act="${st.kind}" class="btn-crimson py-2.5 rounded-xl text-white text-sm font-bold transition">Start Over</button>
+        ${st.resume ? `<button data-act="setup-retry" class="btn-crimson py-2.5 rounded-xl text-white text-sm font-bold transition">Try again</button>` : `<button data-act="${st.kind}" class="btn-crimson py-2.5 rounded-xl text-white text-sm font-bold transition">Start Over</button>`}
       </div>`;
   } else if (st.done) {
     html += `<button data-act="setup-close" class="btn-crimson w-full py-2.5 rounded-xl text-white text-sm font-bold transition">Go to the Table</button>`;
@@ -1740,7 +1811,12 @@ async function onModalClick(e) {
       await connect();
       return openModal();
     }
-    if (act === "bot") await openWithBot(store("cr.quick") !== "0");
+    if (act === "setup-retry" && S.setup?.resume) {
+      for (const [k, v] of Object.entries(S.setup.status)) if (v === "error") S.setup.status[k] = "active";
+      S.setup.error = null;
+      renderModal();
+      await S.setup.resume();
+    } else if (act === "bot") await openWithBot(store("cr.quick") !== "0");
     else if (act === "friend") await openForFriend();
     else if (act === "join") {
       closeModal();
