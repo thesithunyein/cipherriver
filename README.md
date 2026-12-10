@@ -22,7 +22,7 @@
 
 ## Contents
 
-[Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
+[Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Real hand on Sepolia](#a-real-hand-on-sepolia) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
 
 ## The problem
 
@@ -142,6 +142,28 @@ The **Verify** panel shows, for the last hand:
 
 Duplicate cards are rejected under encryption, forged showdown values revert, and a hand that cannot settle can be refunded with `voidHand`.
 
+## A real hand on Sepolia
+
+Table #4 in the live lobby, played from the website on 10 December 2026: the player against RiverBot, checked down to showdown.
+
+| Step | Transaction |
+|---|---|
+| Open table | [`0x791a4190…cefd3`](https://sepolia.etherscan.io/tx/0x791a41904360462cf39c0300f9890274a7497a165d0fca606cec30809c5cefd3) |
+| RiverBot joins | [`0x6fb4b90b…49c7`](https://sepolia.etherscan.io/tx/0x6fb4b90b8b05d719c8acc981af58fbf2b716e94e2fe897d9ed7251b5a24149c7) |
+| Encrypted deal (`startHand`) | [`0x4a17f729…bd0d`](https://sepolia.etherscan.io/tx/0x4a17f729a379fa6a9e2e830f458012a040bad832657f89259ea6488fa1ffbd0d) |
+| 8 betting actions (flop, turn and river opened on-chain) | [table history](https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69) |
+| Showdown with KMS proof | [`0x6843ac41…2d46`](https://sepolia.etherscan.io/tx/0x6843ac419b4b1b3eea43b82f61c85cfcfb2d19cab8010ebbc94661d39c7b2d46#eventlog) |
+
+The showdown transaction emits Zama's `PublicDecryptionVerified` event, then `ShowdownRevealed` with values `[10, 48, 16, 23, 1, 22, 8, 14, 13]`. Decoded (`rank = id % 13`, `suit = id / 13` in ♠ ♥ ♦ ♣ order):
+
+| Seat | Cards | Best hand |
+|---|---|---|
+| Player (seat 0) | Q♠ J♣ | Two pair, jacks and threes |
+| RiverBot (seat 1) | 5♥ Q♥ | Flush, queen high |
+| Board | 3♠ J♥ 10♠ 3♥ 2♥ | |
+
+The contract paid the 20-chip pot to seat 1, matching the flush. Until that transaction, the player's cards had only ever been decrypted in the player's browser, and RiverBot's had never been decrypted at all.
+
 ## Contracts
 
 | Contract | Network | Address |
@@ -151,7 +173,7 @@ Duplicate cards are rejected under encryption, forged showdown values revert, an
 
 The lobby replaces v1, whose two seats were taken by the scripted test hand. It also fixes a v1 bug where a raise was counted twice and the betting round never closed.
 
-**Gas** (measured on Sepolia with the v1 table, same deal logic): dealing a hand costs about 4.8M gas and the bet that opens the flop about 3.7M. Opening a lobby table is a small transaction (under 100k gas).
+**Gas** (measured on Sepolia, table #4 above): the encrypted deal used 4,821,669 gas and the showdown with the KMS proof check 1,615,936 gas. Opening a table is a small transaction.
 
 ## Run it yourself
 
