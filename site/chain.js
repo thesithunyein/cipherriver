@@ -116,19 +116,8 @@ function mountUI() {
     `
   <div id="chain-status" class="hidden fixed top-14 left-1/2 -translate-x-1/2 z-[60] max-w-[92vw] px-3.5 py-2 rounded-xl bg-[#0d1520]/95 border border-emerald-400/30 shadow-2xl text-xs text-white flex items-center gap-2.5 backdrop-blur-md"></div>
 
-  <div id="chain-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-md rounded-2xl bg-[#131e2b] border border-white/15 shadow-2xl overflow-hidden">
-      <div class="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
-        <div class="flex items-center gap-2.5">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <h2 class="text-sm font-bold text-white tracking-tight">Play on Sepolia</h2>
-        </div>
-        <button data-close="chain-modal" class="p-1.5 rounded-lg text-white/60 hover:text-white hover:bg-white/10 transition" aria-label="Close">
-          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
-        </button>
-      </div>
-      <div id="chain-modal-body" class="p-5 space-y-4 text-xs text-slate-200 max-h-[80vh] overflow-y-auto"></div>
-    </div>
+  <div id="chain-modal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-md flex items-end sm:items-center justify-center sm:p-4">
+    <div id="chain-modal-card" class="w-full sm:max-w-[560px] max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-gradient-to-b from-[#16222f] to-[#0f1822] border border-white/10 shadow-[0_30px_80px_rgba(0,0,0,0.6)]"></div>
   </div>
 
   <aside id="verify-drawer" class="hidden fixed inset-y-0 right-0 w-full sm:w-[420px] bg-[#0f1822]/97 border-l border-white/10 shadow-2xl backdrop-blur-md z-50 flex flex-col">
@@ -151,7 +140,7 @@ function mountUI() {
   document.getElementById("chain-modal").addEventListener("click", (e) => {
     if (e.target.id === "chain-modal") e.target.classList.add("hidden");
   });
-  document.getElementById("chain-modal-body").addEventListener("click", onModalClick);
+  document.getElementById("chain-modal-card").addEventListener("click", onModalClick);
   document.getElementById("verify-body").addEventListener("click", onVerifyClick);
   document.getElementById("btn-onchain")?.addEventListener("click", () => openModal());
   document.getElementById("btn-verify")?.addEventListener("click", () => openVerify());
@@ -408,10 +397,19 @@ async function decryptHole(force = false) {
       if (val !== undefined) S.clear.set(h, Number(val));
     }
     status("Your cards are decrypted locally. Nobody else can read them.", { ttl: 3500 });
+    if (S.setup && S.setup.status.decrypt === "active") {
+      step("decrypt", "done");
+      finishSetup();
+    }
   } catch (e) {
     if (/Cancelled/.test(errText(e))) {
       S.authDeclined = true;
       status("Decryption cancelled. Click your cards to try again.", { error: true, ttl: 6000 });
+      if (S.setup && S.setup.status.decrypt === "active") {
+        S.setup.status.decrypt = "error";
+        S.setup.error = "Signature cancelled. Your cards stay sealed; click them on the table to decrypt any time.";
+        renderModal();
+      }
     } else {
       status(`Could not decrypt your cards: ${errText(e)}`, { error: true, ttl: 8000 });
     }
@@ -540,8 +538,11 @@ async function deal() {
   S.showdownError = null;
   try {
     const useBot = botSeat() >= 0 && !S.botBroke;
-    await send(useBot ? "deals a new hand" : "Deal new hand", useBot ? "bot" : "me", "startHand", [S.tableId]);
+    S.dealWanted = false;
+    return await send(useBot ? "deals a new hand" : "Deal new hand", useBot ? "bot" : "me", "startHand", [S.tableId]);
   } catch (_) {
+    if (S.botBroke) S.dealWanted = true; // resume after the top-up
+    return null;
   } finally {
     S.busy.deal = false;
   }
@@ -960,6 +961,10 @@ async function topUpBot() {
     await tx.wait();
     S.botBroke = false;
     status("RiverBot topped up ✓", { hash: tx.hash, ttl: 3500 });
+    if (S.dealWanted) {
+      S.pending = null;
+      await deal();
+    }
   } catch (e) {
     status(`Top-up failed: ${errText(e)}`, { error: true, ttl: 8000 });
   } finally {
@@ -992,43 +997,98 @@ async function cashOutBot(tableId) {
   status(`Returned ${Number(ethers.formatEther(bal - cost)).toFixed(4)} ETH ✓`, { hash: tx.hash, ttl: 5000 });
 }
 
+const SETUP_STEPS = {
+  bot: [
+    ["open", "Open your table", "Wallet: one small transaction"],
+    ["fund", "Fund RiverBot's gas", "Wallet: refunded when you leave"],
+    ["join", "RiverBot takes a seat", "Automatic"],
+    ["deal", "Deal 4 encrypted cards", "Automatic · FHE.randEuint8"],
+    ["decrypt", "Decrypt your two cards", "Wallet: free signature, no gas"],
+  ],
+  friend: [
+    ["open", "Open your table", "Wallet: one small transaction"],
+    ["invite", "Copy the invite link", "Send it to your opponent"],
+  ],
+};
+
+function startSetup(kind) {
+  S.setup = { kind, status: {}, hash: {}, error: null, note: "" };
+  renderModal();
+}
+
+function step(id, status, hash) {
+  if (!S.setup) return;
+  S.setup.status[id] = status;
+  if (hash) S.setup.hash[id] = hash;
+  renderModal();
+}
+
+function finishSetup(delay = 1400) {
+  if (!S.setup) return;
+  S.setup.done = true;
+  renderModal();
+  setTimeout(() => {
+    if (S.setup?.done) {
+      S.setup = null;
+      closeModal();
+    }
+  }, delay);
+}
+
 async function openWithBot() {
+  startSetup("bot");
   await connect();
   const amount = await botFundAmount();
   const bal = await S.provider.getBalance(S.me);
-  if (bal < amount + ethers.parseEther("0.002")) {
-    throw new Error(`You need about ${ethers.formatEther(amount + ethers.parseEther("0.002"))} Sepolia ETH. Get some from a faucet first.`);
-  }
-  closeModal();
+  const need = amount + ethers.parseEther("0.002");
+  if (bal < need) throw new Error(`You need about ${Number(ethers.formatEther(need)).toFixed(3)} Sepolia ETH (you have ${Number(ethers.formatEther(bal)).toFixed(4)}). Top up from a faucet first.`);
+
+  step("open", "active");
   const rc = await send("Open a table", "me", "openTable", []);
   const ev = rc.logs.map((l) => safeParse(l)).find((p) => p?.name === "TableOpened");
   const tableId = Number(ev.args.tableId);
   rememberTable(tableId, rc.blockNumber);
+  step("open", "done", rc.hash);
 
+  step("fund", "active");
   const wallet = ethers.Wallet.createRandom();
   store(`cr.bot.${S.lobby.address}.${tableId}`, wallet.privateKey);
   S.pending = "Fund RiverBot";
-  status(`Send RiverBot ${ethers.formatEther(amount)} ETH for its gas: confirm in your wallet…`, { busy: true });
+  status(`Send RiverBot ${Number(ethers.formatEther(amount)).toFixed(4)} ETH for gas: confirm in your wallet…`, { busy: true });
   const tx = await S.signer.sendTransaction({ to: wallet.address, value: amount });
   status("Funding RiverBot…", { busy: true, hash: tx.hash });
   await tx.wait();
   S.pending = null;
+  step("fund", "done", tx.hash);
 
   await enterTable(tableId, rc.blockNumber);
-  await send("joins your table", "bot", "joinTable", [tableId]);
+  step("join", "active");
+  const jr = await send("joins your table", "bot", "joinTable", [tableId]);
+  step("join", "done", jr.hash);
+
+  step("deal", "active");
+  const dr = await deal();
+  if (!dr) throw new Error("The deal did not go through. Press Deal on the table to retry.");
+  step("deal", "done", dr.hash);
+  step("decrypt", "active");
   await refresh();
-  await deal();
 }
 
 async function openForFriend() {
+  startSetup("friend");
   await connect();
-  closeModal();
+  step("open", "active");
   const rc = await send("Open a table", "me", "openTable", []);
   const ev = rc.logs.map((l) => safeParse(l)).find((p) => p?.name === "TableOpened");
   const tableId = Number(ev.args.tableId);
   rememberTable(tableId, rc.blockNumber);
+  step("open", "done", rc.hash);
   await enterTable(tableId, rc.blockNumber);
+  step("invite", "active");
   await copyInvite();
+  S.setup.note = inviteUrl();
+  step("invite", "done");
+  finishSetup(4000);
 }
 
 async function joinOrResume(tableId) {
@@ -1107,15 +1167,76 @@ function closeModal() {
   document.getElementById("chain-modal").classList.add("hidden");
 }
 
-const btn = (action, label, sub, primary = false, extra = "") =>
-  `<button data-act="${action}" ${extra} class="${primary ? "btn-crimson text-white" : "bg-black/30 hover:bg-black/50 border border-white/10 text-white"} w-full text-left px-4 py-3 rounded-xl transition">
-     <div class="text-sm font-bold">${label}</div>${sub ? `<div class="text-[11px] ${primary ? "text-white/80" : "text-white/55"} mt-0.5 leading-snug">${sub}</div>` : ""}
-   </button>`;
+const ICONS = {
+  bot: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M9.5 16.5h5"/></svg>`,
+  friend: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19a5.5 5.5 0 0 1 11 0"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.5a5 5 0 0 1 2.5 4.5"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg>`,
+  eye: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>`,
+  shield: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>`,
+  link: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>`,
+  arrow: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
+};
+
+const chip = (text, tone = "slate") => {
+  const tones = {
+    slate: "bg-white/[0.06] text-white/70 border-white/10",
+    green: "bg-emerald-500/10 text-emerald-300 border-emerald-400/25",
+    amber: "bg-amber-500/10 text-amber-200 border-amber-400/25",
+    red: "bg-rose-500/10 text-rose-200 border-rose-400/25",
+  };
+  return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-semibold tabular-nums ${tones[tone]}">${text}</span>`;
+};
+
+function modeCard({ act, icon, title, desc, chips, primary, extra = "", disabled = false }) {
+  const base = primary
+    ? "bg-gradient-to-br from-[#e31b2f] to-[#a81020] border-white/15 shadow-[0_12px_30px_rgba(227,27,47,0.28)] hover:brightness-110"
+    : "bg-white/[0.03] border-white/10 hover:bg-white/[0.06] hover:border-white/20";
+  return `<button data-act="${act}" ${extra} ${disabled ? "disabled" : ""} class="group w-full text-left rounded-2xl border ${base} p-4 transition disabled:opacity-40 disabled:pointer-events-none">
+    <div class="flex items-start gap-3.5">
+      <span class="w-10 h-10 shrink-0 rounded-xl ${primary ? "bg-white/15 text-white" : "bg-emerald-500/10 text-emerald-300"} flex items-center justify-center"><span class="w-5 h-5">${icon}</span></span>
+      <span class="flex-1 min-w-0">
+        <span class="flex items-center justify-between gap-2"><span class="text-[15px] font-extrabold text-white tracking-tight">${title}</span><span class="w-4 h-4 ${primary ? "text-white/80" : "text-white/40"} group-hover:translate-x-0.5 transition">${ICONS.arrow}</span></span>
+        <span class="block text-[12px] leading-snug ${primary ? "text-white/85" : "text-white/60"} mt-1">${desc}</span>
+        ${chips ? `<span class="flex flex-wrap gap-1.5 mt-2.5">${chips}</span>` : ""}
+      </span>
+    </div>
+  </button>`;
+}
+
+async function walletSnapshot() {
+  const eth = TEST?.ethereum || window.ethereum;
+  if (!eth) return { wallet: false };
+  try {
+    const accts = await eth.request({ method: "eth_accounts" });
+    if (!accts || !accts.length) return { wallet: true, connected: false };
+    const chainId = parseInt(await eth.request({ method: "eth_chainId" }), 16);
+    const addr = ethers.getAddress(accts[0]);
+    const bal = await S.provider.getBalance(addr);
+    return { wallet: true, connected: true, addr, chainOk: chainId === CHAIN_ID, bal };
+  } catch (_) {
+    return { wallet: true, connected: false };
+  }
+}
+
+function header(title, sub) {
+  return `<div class="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4">
+    <div class="flex items-center gap-3">
+      <span class="relative w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-400/25 text-emerald-300 flex items-center justify-center"><span class="w-5 h-5">${ICONS.lock}</span><span class="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#16222f]"></span></span>
+      <div><h2 class="text-[17px] font-black text-white tracking-tight leading-tight">${title}</h2><p class="text-[11.5px] text-white/55 mt-0.5">${sub}</p></div>
+    </div>
+    <button data-act="close" class="p-2 -mr-1 rounded-xl text-white/50 hover:text-white hover:bg-white/10 transition" aria-label="Close"><span class="block w-4 h-4">${ICONS.close}</span></button>
+  </div>`;
+}
+
+let modalNote = null;
+let modalCache = null;
 
 async function openModal(note) {
-  const body = document.getElementById("chain-modal-body");
+  modalNote = note || null;
   document.getElementById("chain-modal").classList.remove("hidden");
-  body.innerHTML = `<div class="text-white/60">Loading…</div>`;
+  const card = document.getElementById("chain-modal-card");
+  if (!S.setup) card.innerHTML = header("Play on Sepolia", "Real hands · encrypted cards · Zama FHEVM") + `<div class="px-6 pb-8 text-white/50 text-xs">Loading…</div>`;
   let lobbyOk = true;
   try {
     await loadLobby();
@@ -1123,62 +1244,177 @@ async function openModal(note) {
   } catch (_) {
     lobbyOk = false;
   }
+  let snap = { wallet: false };
+  let fund = null;
+  if (lobbyOk) {
+    [snap, fund] = await Promise.all([walletSnapshot(), botFundAmount().catch(() => null)]);
+  }
+  modalCache = { lobbyOk, snap, fund };
+  renderModal();
+}
 
-  const how = `
-    <div class="rounded-xl bg-black/25 border border-white/10 p-3.5 space-y-1.5 text-[11px] text-white/75 leading-relaxed">
-      <div><span class="text-emerald-300 font-semibold">Encrypted deal.</span> Every card is drawn on-chain with <span class="font-mono">FHE.randEuint8</span> and stored as a ciphertext.</div>
-      <div><span class="text-emerald-300 font-semibold">Only you see your cards.</span> The contract grants your wallet, and only your wallet, the right to decrypt your two hole cards.</div>
-      <div><span class="text-emerald-300 font-semibold">Proven showdown.</span> The pot moves only after the contract checks the Zama KMS signatures on the revealed cards.</div>
-    </div>`;
-
-  if (!lobbyOk) {
-    body.innerHTML = `${how}<div class="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-amber-200">The Sepolia lobby contract is not deployed yet for this site. Practice mode still works.</div>`;
+function renderModal() {
+  const card = document.getElementById("chain-modal-card");
+  if (!card || !modalCache) return;
+  if (S.setup) {
+    card.innerHTML = setupHTML();
     return;
   }
+  const { lobbyOk, snap, fund } = modalCache;
+  let html = header("Play on Sepolia", "Real hands · encrypted cards · Zama FHEVM");
+  html += `<div class="px-5 sm:px-6 pb-5 space-y-4">`;
 
-  const params = new URLSearchParams(location.search);
-  const linked = Number(params.get("table")) || null;
-  const last = store("cr.lastTable");
-  const lastId = last && last.startsWith(S.lobby.address + ":") ? Number(last.split(":")[1]) : null;
-  const hasWallet = Boolean(TEST?.ethereum || window.ethereum);
+  if (modalNote) html += `<div class="rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2.5 text-[12px] text-rose-100 leading-snug">${esc(modalNote)}</div>`;
 
-  let html = note ? `<div class="rounded-xl border border-rose-400/30 bg-rose-500/10 p-3 text-rose-200">${esc(note)}</div>` : "";
-  html += how;
-  if (!hasWallet) {
-    html += `<div class="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-amber-100 leading-relaxed">No wallet found. Install MetaMask (or any EVM wallet), switch to Sepolia and get free test ETH from a <a class="underline" href="${FAUCET_URL}" target="_blank" rel="noopener">faucet</a>.</div>`;
-  } else {
-    if (CR.mode === "chain" && S.tableId) {
-      html += btn("invite", "Copy invite link", `Table #${S.tableId}`);
-      html += btn("leave", "Leave table", S.bot ? "Back to practice; RiverBot returns its leftover gas to you." : "Back to practice mode.");
-    } else {
-      if (linked) html += btn("join", `Join table #${linked}`, "Take the open seat (or resume if you are already seated).", true, `data-table="${linked}"`);
-      html += btn("bot", "Play RiverBot on Sepolia", "Opens your own table plus a throwaway RiverBot wallet in this browser. You fund its gas once; it calls every bet and never looks at its cards.", !linked);
-      html += btn("friend", "Play a friend", "Opens a table and copies an invite link. Each of you decrypts only your own cards.");
-      if (lastId && lastId !== linked) html += btn("join", `Resume table #${lastId}`, "", false, `data-table="${lastId}"`);
-    }
+  // wallet status
+  if (!lobbyOk) {
+    html += `<div class="rounded-xl border border-amber-400/25 bg-amber-500/10 px-3.5 py-3 text-[12px] text-amber-100">The Sepolia lobby is not deployed for this site yet. Practice mode still works.</div></div>`;
+    card.innerHTML = html;
+    return;
   }
-  html += `<div class="flex items-center justify-between text-[11px] text-white/45 pt-1"><span>Lobby ${addrLink(S.lobby.address)}</span><a class="hover:text-white" href="${SOURCE_URL}" target="_blank" rel="noopener">Contract source ↗</a></div>`;
-  body.innerHTML = html;
+  if (!snap.wallet) {
+    html += `<div class="rounded-2xl border border-amber-400/25 bg-amber-500/[0.08] p-4">
+      <div class="text-[13px] font-bold text-amber-100">No wallet found</div>
+      <div class="text-[12px] text-amber-100/75 mt-1 leading-snug">Install MetaMask (or any EVM wallet), switch it to Sepolia, then grab free test ETH.</div>
+      <div class="flex gap-2 mt-3"><a href="https://metamask.io/download/" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white">Get MetaMask ↗</a><a href="${FAUCET_URL}" target="_blank" rel="noopener" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-[12px] font-semibold text-white">Sepolia faucet ↗</a></div>
+    </div>`;
+  } else {
+    const balEth = snap.bal != null ? Number(ethers.formatEther(snap.bal)) : null;
+    const needEth = fund != null ? Number(ethers.formatEther(fund + ethers.parseEther("0.002"))) : null;
+    const low = balEth != null && needEth != null && balEth < needEth;
+    html += `<div class="flex items-center justify-between gap-3 rounded-2xl bg-black/25 border border-white/[0.08] px-4 py-3">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <span class="w-2 h-2 rounded-full ${snap.connected ? (snap.chainOk ? "bg-emerald-400" : "bg-amber-400") : "bg-white/30"}"></span>
+        <div class="min-w-0">
+          <div class="text-[12.5px] font-bold text-white truncate">${snap.connected ? short(snap.addr, 6, 4) : "Wallet not connected"}</div>
+          <div class="text-[11px] text-white/50">${snap.connected ? (snap.chainOk ? "Sepolia" : "Wrong network · we will switch you") : "Connects when you pick a mode"}</div>
+        </div>
+      </div>
+      ${snap.connected ? `<div class="text-right"><div class="text-[13px] font-extrabold tabular-nums ${low ? "text-amber-300" : "text-white"}">${balEth.toFixed(4)} ETH</div><div class="text-[10.5px] text-white/45">${low ? `<a class="underline hover:text-white" href="${FAUCET_URL}" target="_blank" rel="noopener">low · get test ETH</a>` : "Sepolia balance"}</div></div>` : `<button data-act="connect" class="px-3.5 py-2 rounded-xl bg-white text-[#111827] text-[12px] font-extrabold hover:bg-white/90 transition">Connect</button>`}
+    </div>`;
+
+    const params = new URLSearchParams(location.search);
+    const linked = Number(params.get("table")) || null;
+    const last = store("cr.lastTable");
+    const lastId = last && last.startsWith(S.lobby.address + ":") ? Number(last.split(":")[1]) : null;
+    const fundTxt = fund != null ? `≈ ${Number(ethers.formatEther(fund)).toFixed(3)} ETH bot gas · refundable` : "bot gas · refundable";
+
+    html += `<div class="space-y-2.5">`;
+    if (CR.mode === "chain" && S.tableId) {
+      html += modeCard({ act: "invite", icon: ICONS.link, title: `Table #${S.tableId}`, desc: "Copy the invite link for this table.", chips: chip("you are seated", "green") });
+      html += modeCard({ act: "leave", icon: ICONS.arrow, title: "Leave table", desc: S.bot ? "Back to practice. RiverBot sends its leftover gas back to your wallet." : "Back to practice mode." });
+    } else {
+      if (linked) html += modeCard({ act: "join", icon: ICONS.friend, title: `Join table #${linked}`, desc: "Take the open seat, or resume if you are already seated.", chips: chip("invite link", "green"), primary: true, extra: `data-table="${linked}"` });
+      html += modeCard({ act: "bot", icon: ICONS.bot, title: "Play RiverBot", desc: "Your own table against a throwaway bot wallet in this browser. It calls every bet and never decrypts its cards.", chips: chip("2 wallet confirms to start") + chip(fundTxt, low_(fund, snap) ? "amber" : "slate"), primary: !linked });
+      html += modeCard({ act: "friend", icon: ICONS.friend, title: "Play a friend", desc: "Open a table and share the link. Each of you can decrypt only your own two cards.", chips: chip("1 wallet confirm") + chip("both need Sepolia ETH") });
+      if (lastId && lastId !== linked) html += `<button data-act="join" data-table="${lastId}" class="w-full flex items-center justify-between px-4 py-2.5 rounded-xl text-[12.5px] font-semibold text-white/75 hover:text-white bg-white/[0.03] hover:bg-white/[0.06] border border-white/10 transition"><span>Resume table #${lastId}</span><span class="w-4 h-4">${ICONS.arrow}</span></button>`;
+    }
+    html += `</div>`;
+  }
+
+  // how it works
+  const how = [
+    [ICONS.lock, "Encrypted deal", "Cards are euint8 ciphertexts from FHE.randEuint8"],
+    [ICONS.eye, "Only you see yours", "ACL grants your wallet alone"],
+    [ICONS.shield, "Proven showdown", "Pot pays after the KMS proof checks"],
+  ];
+  html += `<div class="grid grid-cols-3 gap-2 pt-1">${how
+    .map(([ic, t, d]) => `<div class="rounded-xl bg-white/[0.03] border border-white/[0.06] p-2.5"><span class="block w-4 h-4 text-emerald-300 mb-1.5">${ic}</span><div class="text-[11px] font-bold text-white leading-tight">${t}</div><div class="text-[10px] text-white/45 leading-snug mt-0.5">${d}</div></div>`)
+    .join("")}</div>`;
+
+  html += `<div class="flex items-center justify-between text-[11px] text-white/45 pt-1">
+    <span class="flex items-center gap-1.5">Lobby ${addrLink(S.lobby.address)} ${chip("verified", "green")}</span>
+    <a class="hover:text-white" href="${SOURCE_URL}" target="_blank" rel="noopener">Source ↗</a>
+  </div></div>`;
+  card.innerHTML = html;
+}
+
+function low_(fund, snap) {
+  return fund != null && snap?.bal != null && snap.bal < fund + ethers.parseEther("0.002");
+}
+
+function setupHTML() {
+  const st = S.setup;
+  const steps = SETUP_STEPS[st.kind];
+  const title = st.done ? (st.kind === "bot" ? "You're in. Good luck." : "Table open") : st.kind === "bot" ? "Setting up your table" : "Opening your table";
+  let html = header(title, S.tableId ? `Table #${S.tableId} · Sepolia` : "Sepolia");
+  html += `<div class="px-5 sm:px-6 pb-6"><ol class="relative space-y-1">`;
+  steps.forEach(([id, label, hint], i) => {
+    const s = st.status[id] || "todo";
+    const dot =
+      s === "done"
+        ? `<span class="w-7 h-7 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[13px] font-black">✓</span>`
+        : s === "active"
+          ? `<span class="w-7 h-7 rounded-full border-2 border-emerald-400/30 border-t-emerald-300 animate-spin"></span>`
+          : s === "error"
+            ? `<span class="w-7 h-7 rounded-full bg-rose-500 text-white flex items-center justify-center text-[13px] font-black">!</span>`
+            : `<span class="w-7 h-7 rounded-full border border-white/15 text-white/40 flex items-center justify-center text-[11px] font-bold">${i + 1}</span>`;
+    const hash = st.hash[id];
+    html += `<li class="flex items-center gap-3.5 rounded-xl px-3 py-2.5 ${s === "active" ? "bg-white/[0.05]" : ""}">
+      ${dot}
+      <div class="flex-1 min-w-0">
+        <div class="text-[13px] font-bold ${s === "todo" ? "text-white/45" : "text-white"}">${label}</div>
+        <div class="text-[11px] ${s === "active" ? "text-emerald-300/90" : "text-white/40"}">${s === "active" && /Wallet/.test(hint) ? "Confirm in your wallet…" : hint}</div>
+      </div>
+      ${hash ? `<span class="text-[11px]">${txLink(hash, "tx ↗")}</span>` : ""}
+    </li>`;
+  });
+  html += `</ol>`;
+  if (st.note) html += `<div class="mt-3 rounded-xl bg-black/30 border border-white/10 px-3 py-2 font-mono text-[11px] text-emerald-200 break-all">${esc(st.note)}</div>`;
+  if (st.error) {
+    html += `<div class="mt-3 rounded-xl border border-rose-400/25 bg-rose-500/10 px-3.5 py-2.5 text-[12px] text-rose-100 leading-snug">${esc(st.error)}</div>
+      <div class="grid grid-cols-2 gap-2 mt-3">
+        <button data-act="setup-close" class="py-2.5 rounded-xl bg-white/[0.06] hover:bg-white/10 border border-white/10 text-[12.5px] font-bold text-white transition">${S.tableId ? "Go to table" : "Close"}</button>
+        <button data-act="${st.kind}" class="py-2.5 rounded-xl btn-crimson text-[12.5px] font-bold text-white transition">Start over</button>
+      </div>`;
+  } else if (st.done) {
+    html += `<button data-act="setup-close" class="mt-4 w-full py-2.5 rounded-xl btn-crimson text-[13px] font-bold text-white">Go to the table</button>`;
+  } else {
+    html += `<p class="mt-4 text-[11px] text-white/40 leading-snug">Each step is a real Sepolia transaction. Keep this tab open; blocks take about 12 seconds.</p>`;
+  }
+  return html + `</div>`;
 }
 
 async function onModalClick(e) {
   const b = e.target.closest("[data-act]");
   if (!b) return;
   const act = b.dataset.act;
+  if (act === "close" || act === "setup-close") {
+    S.setup = null;
+    closeModal();
+    return;
+  }
   try {
+    if (act === "connect") {
+      await connect();
+      return openModal();
+    }
     if (act === "bot") await openWithBot();
     else if (act === "friend") await openForFriend();
-    else if (act === "join") await joinOrResume(Number(b.dataset.table));
-    else if (act === "invite") await copyInvite();
+    else if (act === "join") {
+      closeModal();
+      await joinOrResume(Number(b.dataset.table));
+    } else if (act === "invite") await copyInvite();
     else if (act === "leave") {
       closeModal();
       await leaveTable();
     }
   } catch (err) {
     S.pending = null;
-    if (err?.code === "NO_WALLET") return openModal("No wallet found.");
-    status(errText(err), { error: true, ttl: 9000 });
-    if (!S.tableId) openModal(errText(err));
+    if (err?.code === "NO_WALLET") {
+      S.setup = null;
+      return openModal("No wallet found.");
+    }
+    if (S.setup) {
+      const active = Object.entries(S.setup.status).find(([, v]) => v === "active");
+      if (active) S.setup.status[active[0]] = "error";
+      S.setup.error = errText(err);
+      document.getElementById("chain-modal").classList.remove("hidden");
+      renderModal();
+    } else {
+      status(errText(err), { error: true, ttl: 9000 });
+      if (!S.tableId) openModal(errText(err));
+    }
   }
 }
 
