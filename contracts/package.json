@@ -2,13 +2,14 @@
   "name": "cipherriver-contracts",
   "version": "1.0.0",
   "private": true,
-  "description": "CipherRiver \u2014 confidential heads-up Hold'em on Zama FHEVM",
+  "description": "CipherRiver — confidential heads-up Hold'em on Zama FHEVM",
   "scripts": {
     "compile": "hardhat compile",
     "test": "hardhat test",
     "deploy:sepolia": "hardhat run deploy/deploy.ts --network sepolia",
     "verify:sepolia": "hardhat verify --network sepolia 0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1",
-    "play:sepolia": "hardhat run deploy/play-round.ts --network sepolia"
+    "play:sepolia": "hardhat run deploy/play-round.ts --network sepolia",
+    "deploy:lobby": "hardhat run deploy/deploy-lobby.ts --network sepolia"
   },
   "dependencies": {
     "@fhevm/solidity": "^0.13.4"

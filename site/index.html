@@ -239,8 +239,18 @@
     <div class="flex items-center gap-1.5">
       <span class="hidden md:inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] font-semibold text-emerald-300 tabular-nums">
         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-        Sepolia · <a href="https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1" target="_blank" rel="noopener" class="hover:underline">0xf0b0...98c1</a>
+        Sepolia · <a href="https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1" target="_blank" rel="noopener" class="hover:underline" id="contract-chip-link">0xf0b0...98c1</a>
       </span>
+
+      <button id="btn-onchain" title="Play real encrypted hands on Sepolia" class="h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold text-white bg-emerald-600/90 hover:bg-emerald-500 border border-emerald-300/30 shadow-sm transition inline-flex items-center justify-center gap-1.5">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/></svg>
+        <span class="hidden sm:inline" id="onchain-label">Play on Sepolia</span>
+      </button>
+
+      <button id="btn-verify" title="Verify this hand: handles, transactions and the KMS proof" class="h-9 px-2.5 sm:px-3 rounded-xl text-xs font-semibold text-white/85 hover:text-white bg-[#111923]/90 hover:bg-[#1a2636] border border-white/[0.09] shadow-sm transition inline-flex items-center justify-center gap-1.5">
+        <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        <span class="hidden sm:inline">Verify</span>
+      </button>
 
       <button id="btn-chain" title="Toggle On-Chain Ciphertext View" class="h-9 px-2.5 sm:px-3 rounded-xl text-xs font-semibold text-white/85 hover:text-white bg-[#111923]/90 hover:bg-[#1a2636] border border-white/[0.09] shadow-sm transition inline-flex items-center justify-center gap-1.5">
         <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -381,7 +391,7 @@
           <!-- Dark Rounded Name & Stack Pill -->
           <div id="bot-seat-card" class="relative px-3.5 sm:px-4 py-1.5 rounded-xl bg-[#1a1d22]/95 border border-white/15 shadow-xl text-center min-w-[98px] sm:min-w-[116px]">
             <div class="flex items-center justify-center gap-1.5">
-              <span class="text-[11px] font-medium text-white/75">RiverBot</span>
+              <span id="bot-name" class="text-[11px] font-medium text-white/75">RiverBot</span>
               <span id="bot-thinking" class="hidden w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
             </div>
             <div id="bot-stack" class="text-sm sm:text-base font-extrabold text-white tabular-nums leading-tight">490</div>
@@ -603,6 +613,8 @@
   let musicStep = 0;
   let turboMode = false;
   let chainView = false;
+  let mode = 'practice'; // 'practice' (local deck) | 'chain' (Sepolia, driven by chain.js)
+  let oppName = 'RiverBot';
 
   function getAudioCtx() {
     if (!audioCtx) {
@@ -1153,7 +1165,7 @@
     render();
     const delay = turboMode ? 220 : 560;
     botTimer = setTimeout(() => {
-      if (!state || state.turn !== 'bot' || state.winner) return;
+      if (mode !== 'practice' || !state || state.turn !== 'bot' || state.winner) return;
       const toCall = getToCall('bot');
       const rand = Math.random();
       let strength = 0.45;
@@ -1192,7 +1204,28 @@
     return `0x${code}..`;
   }
 
+  function shortHandle(h) {
+    // the tail of a handle encodes type and chain id, so show the unique prefix
+    return h ? h.slice(0, 8) + '\u2026' : '';
+  }
+
+  function renderSealedHTML(card, size, extraClass) {
+    const dims = size === 'lg'
+      ? 'w-[52px] h-[74px] sm:w-16 sm:h-[90px] rounded-lg'
+      : size === 'sm'
+      ? 'w-9 h-[52px] sm:w-10 sm:h-14 rounded-md'
+      : 'w-11 h-16 sm:w-[66px] sm:h-[94px] rounded-lg';
+    const pulse = card.note === 'revealing' ? 'animate-pulse' : '';
+    return `
+      <div class="card-cipher ${dims} ${extraClass} ${pulse} flex flex-col items-center justify-center p-1 select-none text-center" title="Encrypted card \u00b7 ${card.handle || ''}">
+        <svg class="w-3.5 h-3.5 text-emerald-400 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span class="text-[8px] sm:text-[9px] font-mono text-emerald-300/90 leading-tight">${shortHandle(card.handle)}</span>
+      </div>
+    `;
+  }
+
   function renderCardHTML(card, size = 'md', isWinnerCard = false, isDim = false, extraClass = '', delayMs = 0, animate = true) {
+    if (card && card.sealed) return renderSealedHTML(card, size, extraClass);
     if (chainView && (size === 'lg' || size === 'sm')) {
       const dims = size === 'lg'
         ? 'w-[52px] h-[74px] sm:w-16 sm:h-[90px] rounded-lg'
@@ -1200,7 +1233,7 @@
       return `
         <div class="card-cipher ${dims} ${extraClass} flex flex-col items-center justify-center p-1 select-none text-center">
           <svg class="w-3.5 h-3.5 text-emerald-400 mb-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-          <span class="text-[9px] font-mono text-emerald-300/90 leading-tight">${fakeHandle(card)}</span>
+          <span class="text-[9px] font-mono text-emerald-300/90 leading-tight">${card.handle ? shortHandle(card.handle) : fakeHandle(card)}</span>
         </div>
       `;
     }
@@ -1238,7 +1271,7 @@
   }
 
   function isSameCard(a, b) {
-    return a && b && a.r === b.r && a.s === b.s;
+    return a && b && !a.sealed && !b.sealed && a.r === b.r && a.s === b.s;
   }
 
   function renderDelta(el, delta, show) {
@@ -1357,21 +1390,34 @@
     commEl.innerHTML = commHTML;
     prevBoardCount = state.board.length;
 
-    if (state.heroCards.length === 2) {
-      const ev = evaluateBest([...state.heroCards, ...state.board]);
+    if (state.heroCards.length === 2 && state.heroCards.every(c => !c.sealed)) {
+      const ev = evaluateBest([...state.heroCards, ...state.board.filter(c => !c.sealed)]);
       document.getElementById('hero-hand-strength').textContent = ev.name;
+    } else {
+      document.getElementById('hero-hand-strength').textContent = state.heroHint || (state.heroCards.length ? 'Sealed' : 'Waiting for cards');
     }
 
     // Bottom-right controls
     const livePanel = document.getElementById('live-controls-panel');
     const resultPanel = document.getElementById('result-controls-panel');
-    if (state.winner && !state.matchOver) {
+    const nextBtn = document.getElementById('btn-next-hand');
+    if (nextHandDefaultHTML === null) nextHandDefaultHTML = nextBtn.innerHTML;
+    if (state.banner) {
+      livePanel.classList.add('hidden');
+      resultPanel.classList.remove('hidden');
+      document.getElementById('winner-title').textContent = state.banner.title;
+      document.getElementById('winner-subtitle').textContent = state.banner.subtitle || '';
+      nextBtn.classList.toggle('hidden', !state.banner.button);
+      if (state.banner.button) nextBtn.textContent = state.banner.button;
+    } else if (state.winner && !state.matchOver) {
+      nextBtn.classList.remove('hidden');
+      nextBtn.innerHTML = nextHandDefaultHTML;
       livePanel.classList.add('hidden');
       resultPanel.classList.remove('hidden');
       document.getElementById('winner-title').textContent = state.winner === 'hero'
         ? `You win ${state.pot}`
         : state.winner === 'bot'
-        ? `RiverBot wins ${state.pot}`
+        ? `${oppName} wins ${state.pot}`
         : `Split pot (${state.pot})`;
       document.getElementById('winner-subtitle').textContent = state.winReason;
     } else {
@@ -1391,7 +1437,7 @@
       matchModal.classList.add('hidden');
     }
 
-    const isHeroTurn = state.turn === 'hero' && !state.winner;
+    const isHeroTurn = state.turn === 'hero' && !state.winner && !state.pendingTx;
     const toCall = getToCall('hero');
     document.getElementById('btn-fold').disabled = !isHeroTurn || toCall === 0;
     document.getElementById('btn-call').disabled = !isHeroTurn;
@@ -1407,7 +1453,7 @@
     }
 
     const maxTotal = state.heroBet + state.heroStack;
-    const minTotal = Math.min(maxTotal, Math.max(state.botBet + BB, BB * 2));
+    const minTotal = Math.min(maxTotal, state.minRaiseTo != null ? state.minRaiseTo : Math.max(state.botBet + BB, BB * 2));
     const slider = document.getElementById('raise-slider');
     slider.min = minTotal;
     slider.max = maxTotal;
@@ -1428,12 +1474,68 @@
     }).join('');
   }
 
+  // --- Mode routing: practice plays locally, chain mode sends transactions ---
+  let nextHandDefaultHTML = null;
+
+  function heroAction(type, amount = 0) {
+    if (mode === 'chain') {
+      if (window.CRChain) window.CRChain.onAction(type, amount);
+      return;
+    }
+    applyAction('hero', type, amount);
+  }
+
+  function nextHand() {
+    if (mode === 'chain') {
+      if (window.CRChain) window.CRChain.onNextHand();
+      return;
+    }
+    startNewHand();
+  }
+
+  function newMatch() {
+    if (mode === 'chain') {
+      if (window.CRChain) window.CRChain.open();
+      return;
+    }
+    initMatch();
+  }
+
+  window.CR = {
+    get state() { return state; },
+    get mode() { return mode; },
+    setState(next) { state = next; render(); },
+    render,
+    sfx,
+    evaluateBest,
+    compareEval,
+    formatCardText,
+    fireWinConfetti,
+    setOpponentName(name) {
+      oppName = name;
+      document.getElementById('bot-name').textContent = name;
+    },
+    enterChain(name) {
+      clearTimeout(botTimer);
+      mode = 'chain';
+      this.setOpponentName(name || 'Opponent');
+      document.getElementById('btn-reset').textContent = 'Table';
+      document.getElementById('match-over-modal').classList.add('hidden');
+    },
+    exitChain() {
+      mode = 'practice';
+      this.setOpponentName('RiverBot');
+      document.getElementById('btn-reset').textContent = 'New Match';
+      initMatch();
+    },
+  };
+
   // --- Event Listeners ---
-  document.getElementById('btn-fold').addEventListener('click', () => applyAction('hero', 'fold'));
-  document.getElementById('btn-call').addEventListener('click', () => applyAction('hero', 'call'));
+  document.getElementById('btn-fold').addEventListener('click', () => heroAction('fold'));
+  document.getElementById('btn-call').addEventListener('click', () => heroAction('call'));
   document.getElementById('btn-raise').addEventListener('click', () => {
     const val = Number(document.getElementById('raise-slider').value);
-    applyAction('hero', 'raise', val);
+    heroAction('raise', val);
   });
 
   document.getElementById('raise-slider').addEventListener('input', () => {
@@ -1484,9 +1586,9 @@
     render();
   });
 
-  document.getElementById('btn-next-hand').addEventListener('click', startNewHand);
-  document.getElementById('btn-reset').addEventListener('click', initMatch);
-  document.getElementById('btn-play-again').addEventListener('click', initMatch);
+  document.getElementById('btn-next-hand').addEventListener('click', nextHand);
+  document.getElementById('btn-reset').addEventListener('click', newMatch);
+  document.getElementById('btn-play-again').addEventListener('click', newMatch);
 
   document.getElementById('btn-turbo').addEventListener('click', () => {
     turboMode = !turboMode;
@@ -1523,14 +1625,14 @@
   window.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT') return;
     const key = e.key.toLowerCase();
-    if (key === ' ' && state && state.winner && !state.matchOver) {
+    if (key === ' ' && state && (state.winner || (state.banner && state.banner.button)) && !state.matchOver) {
       e.preventDefault();
-      startNewHand();
+      nextHand();
     } else if (state && state.turn === 'hero' && !state.winner) {
-      if (key === 'f' && getToCall('hero') > 0) applyAction('hero', 'fold');
-      else if (key === 'c') applyAction('hero', 'call');
+      if (key === 'f' && getToCall('hero') > 0) heroAction('fold');
+      else if (key === 'c') heroAction('call');
       else if (key === 'r' && state.heroStack > getToCall('hero')) {
-        applyAction('hero', 'raise', Number(document.getElementById('raise-slider').value));
+        heroAction('raise', Number(document.getElementById('raise-slider').value));
       }
     }
   });
@@ -1560,5 +1662,6 @@
   window.onload = runSplashAndInit;
 })();
 </script>
+<script type="module" src="chain.js"></script>
 </body>
 </html>

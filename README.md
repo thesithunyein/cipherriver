@@ -4,7 +4,7 @@ Confidential heads-up Texas Hold'em on Zama FHEVM. Your hole cards are encrypted
 
 > This project is not audited, endorsed or operated by Zama. Use at your own risk.
 
-**Judges, try this first:** play a hand on the [live table](https://cipherriver.vercel.app/) (Space deals, All-in, Space runs it out) and flip **Chain** in the top bar to watch every card turn into the `euint8` handle the chain stores until the showdown reveal, then run `npm test` in `contracts/` to watch the encrypted deal, the per-seat ACL denial and the KMS-verified showdown pass end to end.
+**Judges, try this first:** open the [live table](https://cipherriver.vercel.app/), press **Play on Sepolia**, and pick **Play RiverBot**. With a Sepolia wallet you get your own table: your hole cards arrive as ciphertexts, one signature lets the Zama KMS re-encrypt them for you alone, the board opens street by street, and the showdown pays out only after the contract checks the KMS proof. Then press **Verify** to see every handle, transaction and proof for the hand, and re-decrypt it yourself. No wallet? Practice mode plays the same rules locally, and `npm test` in `contracts/` runs the full encrypted flow (18 tests).
 
 ## The problem
 
@@ -31,13 +31,17 @@ The trust model: you no longer trust a dealer. You trust that the FHE coprocesso
 
 ```
 contracts/                  Hardhat + @fhevm/hardhat-plugin
-  contracts/CipherRiverTable.sol   the table: sealed deal, betting, evaluator, settlement
-  test/CipherRiverTable.ts         7 end-to-end tests (deal, ACL denial, fold, all-in, showdown)
-  deploy/deploy.ts                 Sepolia deploy script
-  deploy/play-round.ts             plays a full hand on Sepolia, writes deployments/sepolia-round.json
-web/                        React 18 + Vite + TypeScript (the demo player client)
-site/index.html             single-file build of the demo shipped to GitHub Pages
-site/contract/…abi.json     CipherRiverTable ABI for wallet/indexer integrations
+  contracts/CipherRiverLobby.sol   v2: any number of tables in one contract (what the live site plays)
+  contracts/PokerEval.sol          best-five-of-seven evaluator shared by the lobby
+  contracts/CipherRiverTable.sol   v1: the original single table (deployed 0xf0b0…98c1)
+  test/CipherRiverLobby.ts         11 tests: multi-table, ACL denial, raises, fold, all-in, forged proof, next hand
+  test/CipherRiverTable.ts         7 tests for v1
+  deploy/deploy-lobby.ts           deploys + verifies the lobby, publishes site/contract/lobby.json
+  deploy/play-round.ts             scripted v1 hand on Sepolia (deployments/sepolia-round.json)
+site/index.html             the table UI (practice mode + rendering)
+site/chain.js               Sepolia mode: wallet, Zama relayer SDK, RiverBot, showdown proof, Verify panel
+site/contract/lobby.json    lobby address the site plays against
+web/                        React 18 + Vite + TypeScript (earlier demo client)
 docs/ui-ux-brief.md         product/UI direction for the table screen
 ```
 
@@ -56,13 +60,32 @@ Measured on the local coprocessor mock: a hole draw costs ~5.9M HCU, a full 5-ca
 
 Best-five-of-seven is evaluated on-chain in plaintext after the showdown reveal: 21 five-card combinations, packed score `category * 15^5 + ordered ranks in base 15`, monotonic across all nine categories including the wheel (`A-2-3-4-5` counts as a five-high straight). `scores(uint8[9])` is a pure view, so indexers and tests can mirror it exactly.
 
-## The web demo
+## Playing on Sepolia
 
-**Live:** https://cipherriver.vercel.app/ (mirror: https://thesithunyein.github.io/cipherriver/) — `site/index.html` is a self-contained single-file build of the demo table (play chips, local engine, hand-strength hint, raises, showdown, hand log, sound, turbo). It has no build step: open the file or serve the folder.
+**Live:** https://cipherriver.vercel.app/ (mirror: https://thesithunyein.github.io/cipherriver/). `site/` is static: no build step.
 
-`web/` is the React 18 + Vite + TypeScript source of the demo player client.
+Press **Play on Sepolia**:
 
-Both run a local engine with the same evaluator rules so the demo is playable without a wallet or RPC. The live UI includes a **Chain toggle** (top bar, next to Turbo): it swaps every hole and community card for an `euint8` handle — beige mono cards, lock glyph, slot-indexed handle — and shows a "What the chain sees" pill. At showdown the handles flip to real cards, because that is the moment the ciphertexts become publicly decryptable. Wallet wiring to `CipherRiverTable` on Sepolia is the next integration step (handles and the ABI are already exposed by `cardHandles()` / `publicCards()`; the ABI ships in `site/contract/CipherRiverTable.abi.json`).
+- **Play RiverBot**: opens your own table in the lobby (one cheap transaction), creates a throwaway RiverBot wallet in your browser, and funds its gas once (about 0.003–0.05 Sepolia ETH, depending on gas prices). RiverBot deals, checks or calls every bet, and submits the showdown proof, so the only wallet pop-ups you see are your own bets. It never decrypts its own cards. When you leave the table it sends its leftover ETH back to you.
+- **Play a friend**: opens a table and copies an invite link (`?table=<id>`). Your friend joins with their own wallet; each of you can decrypt only your own two cards.
+
+What happens on-chain in one hand:
+
+| Step | Who | What is encrypted |
+|---|---|---|
+| `startHand` | either seat | 4 hole cards drawn as `euint8`; each pair ACL-granted to its seat only |
+| your cards | you | one EIP-712 signature (no gas) → `userDecrypt` through the Zama relayer; the clear values exist only in your browser |
+| `act` | seat to act | chips are plaintext; the bet that closes a street draws the next board card(s) and makes them publicly decryptable |
+| `showdown` | anyone | `publicDecrypt` of all 9 handles returns the values plus a KMS proof; the contract runs `FHE.checkSignatures` before evaluating and paying |
+| fold | – | the pot moves and the hole cards stay encrypted forever |
+
+**Verify** (top bar) shows, for the last hand: each slot's handle and who could read it, the deal, street and showdown transactions on Etherscan, the proof check, an independent hand evaluation in your browser compared with the contract's winner, and a button that asks the Zama relayer to decrypt the 9 handles again and compares them with the values the contract accepted.
+
+Practice mode (no wallet) keeps the original local engine; its **Chain** toggle shows what the chain would store.
+
+### Tested end to end
+
+Besides the Hardhat tests, the full web flow was driven in headless Chrome against a local FHEVM node (mock coprocessor): opening a RiverBot table, decrypting hole cards, raise / bet / call / check / fold, street reveals, KMS-proof showdowns, the Verify re-check, RiverBot running out of gas and being topped up, leaving the table (gas returned), and a two-wallet game where each player could decrypt only their own cards.
 
 ## Quickstart
 
@@ -74,35 +97,24 @@ npm install --legacy-peer-deps
 npx hardhat test
 ```
 
-Deploy to Sepolia:
+Deploy the lobby to Sepolia (the live site needs this once):
 
 ```bash
 cd contracts
-cp .env.example .env      # add SEPOLIA_RPC_URL + DEPLOYER_PRIVATE_KEY (never commit .env)
-npm run deploy:sepolia
+cp .env.example .env      # SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY, ETHERSCAN_API_KEY (never commit .env)
+npm run deploy:lobby
 ```
 
-The script prints the address and writes `contracts/deployments/sepolia.json` (address, deployer, tx hash). After deploying:
+The script deploys `CipherRiverLobby`, writes `contracts/deployments/sepolia-lobby.json`, writes the address to `site/contract/lobby.json` and the ABI to `site/contract/CipherRiverLobby.abi.json`, and verifies the source on Etherscan when `ETHERSCAN_API_KEY` is set. Commit and push those files; Vercel redeploys and the site plays against the new lobby.
 
-1. Put the address in `site/index.html` → `const CONTRACT_ADDRESS = '0x…'` — the header then shows a live Sepolia chip linking to the explorer, and the Pages workflow redeploys on push.
-2. Replace the placeholder in the table below.
-
-| Network | CipherRiverTable | Explorer |
+| Network | Contract | Address |
 |---|---|---|
-| Sepolia | `0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1` | https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1 |
+| Sepolia | CipherRiverLobby (v2, live site) | see `site/contract/lobby.json` |
+| Sepolia | CipherRiverTable (v1) | [`0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1`](https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1#code) (verified) |
 
-Deployment record: `contracts/deployments/sepolia.json` (deployer, tx hash, timestamp). Constants verified on-chain: buy-in 500, blinds 5/10. Source **verified on Etherscan** (solc 0.8.27): https://sepolia.etherscan.io/address/0xf0b02494Dc517aD5df5c9cbdC88c870fFD7598c1#code
+### Why a v2 lobby
 
-To re-verify a fresh deployment (needs a free Etherscan API V2 key in `contracts/.env` as `ETHERSCAN_API_KEY`):
-
-```bash
-cd contracts
-npm run verify:sepolia
-```
-
-ABI: [`site/contract/CipherRiverTable.abi.json`](site/contract/CipherRiverTable.abi.json) (regenerate with `npm run compile`, then copy from `artifacts/contracts/CipherRiverTable.sol/CipherRiverTable.json`).
-
-Scope of the on-chain flow: `startHand → act → (public board decrypts) → showdown(handles, KMS proof)`. The demo UI plays the same rules against a local engine; it does not send transactions, because a full on-chain round also needs the Zama relayer for user decryption and the KMS-signed clear for settlement. The contract path is exercised end to end by the 7 tests in `contracts/test/CipherRiverTable.ts`.
+The v1 table holds exactly two seats, and they were taken by the scripted hand below, so no one else could play it. The lobby keeps the same deal, ACL and proof logic but addresses tables by id, so every visitor opens a fresh table for the cost of one small transaction instead of a 26M-gas deploy. It also fixes a v1 bug: on a regular raise v1 set `committed[seat] = target` and then added the payment again, so after any raise and call the street never closed. The new `handles a raise and a call without double-counting the raiser` test covers it.
 
 ### A real hand, played on Sepolia
 
@@ -146,7 +158,8 @@ npm run build             # static build in web/dist
 - No custom trust assumptions beyond the FHEVM stack: encryption at rest, ACL-gated decryption, KMS-signed reveal.
 - Settlement refuses unsigned or mismatched clears (`FHE.checkSignatures`), bad card ids, and duplicates.
 - Chip payouts are plaintext integer math with uncalled-bet refunds; all-in and split pots covered by tests.
-- Known demo constraints: two seats only, fixed 5/10 blinds, demo rebuy below the big blind, no rake, no timers, no audited randomness beyond the coprocessor's.
+- Known demo constraints: two seats per table, fixed 5/10 blinds, demo rebuy below the big blind, no rake, no action timers (a stalled opponent can only be resolved with `voidHand`), no audited randomness beyond the coprocessor's.
+- RiverBot's private key lives in your browser's local storage; it only ever holds the small amount of Sepolia ETH you give it for gas.
 - This code is a competition demo and has not been audited.
 
 ## Disclaimer
