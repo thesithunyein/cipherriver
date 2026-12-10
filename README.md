@@ -55,6 +55,7 @@ Chips, bets and blinds are public, as they are in a real card room. Only card in
 - **Folding keeps secrets forever.** When someone folds, their cards are never decrypted. "Was it a bluff?" has no answer, which is how live poker works and impossible on a transparent chain.
 - **Beat RiverBot.** Each table runs a 5-hand match with a scoreboard (hands won, biggest pot, bluffs caught) and a Share on X button that links the verified showdown.
 - **Quick Play.** Confirm once in your wallet and a session key in your browser plays your seat, so moves need no pop-ups. It decrypts only your own cards, and leaving the table returns the unused gas to your wallet.
+- **Every result lands.** When a hand settles, a result shield drops onto the board in the table's own style: **+50** with confetti and a chip rake when you win, a red **BLUFF CAUGHT** shield when RiverBot's blind bet loses at showdown, and a short shake when you lose. Winning the match plays a fanfare. Sound effects and a lo-fi soundtrack are synthesized in the browser; both can be muted.
 
 ## Who it is for
 
@@ -67,6 +68,8 @@ Chips, bets and blinds are public, as they are in a real card room. Only card in
 1. Open **https://cipherriver.sithunyein.com** and press **Play on Sepolia → Play RiverBot** with **Quick Play** on. You need a wallet with a little Sepolia ETH, and you confirm one transaction.
 2. Your two cards arrive encrypted and are decrypted only in your browser. RiverBot's stay encrypted, even from RiverBot.
 3. Play the 5-hand match. Every showdown pays out only after the contract checks the KMS proof. Press **Verify** to see every transaction and re-decrypt the cards yourself.
+
+Each move is a Sepolia transaction, so it takes about 10–20 seconds to confirm; the status bar shows the elapsed time and links each transaction.
 
 No wallet? The same table runs in **Practice** mode with a local deck. To play a friend, choose **Play a Friend** and send them the invite link.
 
@@ -279,6 +282,8 @@ cipherriver/
 ## Security
 
 This is a competition demo on a testnet. It has not been audited and is not endorsed or operated by Zama. Known limits: two seats per table, fixed 5/10 blinds, a demo rebuy, and no action timers. RiverBot's key and the optional Quick Play key live in your browser's local storage and only ever hold the Sepolia gas you send them; both return the rest when you leave the table.
+
+Public Sepolia RPC endpoints balance requests across nodes that can be a block apart. The client tracks its own nonces, re-checks balances before declaring a key out of gas, re-reads the table before RiverBot acts, and retries a gas estimate for a few seconds when a revert can only come from a lagging node (for example "not seated" right after a seat was taken).
 
 See [SECURITY.md](SECURITY.md) for the trust assumptions and how to report a vulnerability, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community guidelines.
 
