@@ -158,6 +158,65 @@
       animation: activeGlow 1.6s infinite;
     }
 
+    /* Win / lose effects */
+    @keyframes fxWinGlow {
+      0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.8); }
+      35% { box-shadow: 0 0 0 5px rgba(52, 211, 153, 0.35), 0 0 30px rgba(52, 211, 153, 0.35); }
+      100% { box-shadow: 0 0 0 0 rgba(52, 211, 153, 0); }
+    }
+    .fx-win { animation: fxWinGlow 1s ease-out 2; }
+    @keyframes fxShake {
+      0%, 100% { transform: translateX(0); }
+      15% { transform: translateX(-7px) rotate(-1deg); }
+      30% { transform: translateX(6px) rotate(1deg); }
+      45% { transform: translateX(-4px); }
+      60% { transform: translateX(3px); }
+      75% { transform: translateX(-1px); }
+    }
+    .fx-shake { animation: fxShake 0.55s ease-in-out; }
+    @keyframes fxVignette {
+      0% { opacity: 0; }
+      20% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .fx-vignette {
+      position: fixed; inset: 0; pointer-events: none; z-index: 55;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(190, 18, 40, 0.22) 100%);
+      animation: fxVignette 1.3s ease-out forwards;
+    }
+    @keyframes fxPop {
+      0% { opacity: 0; transform: translate(-50%, calc(-50% - 14px)) scale(1.18); }
+      14% { opacity: 1; transform: translate(-50%, -50%) scale(0.97); }
+      22% { transform: translate(-50%, -50%) scale(1); }
+      84% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+      100% { opacity: 0; transform: translate(-50%, calc(-50% + 6px)) scale(0.98); }
+    }
+    /* Result shield: the same shape, colours and type as the 5 / 10 stakes shield */
+    .fx-pop {
+      position: fixed; z-index: 56; pointer-events: none; white-space: nowrap;
+      display: flex; flex-direction: column; align-items: center;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      animation: fxPop 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .fx-pop .fx-shield { padding: 3px; background: #e31b2f; clip-path: polygon(10% 0%, 90% 0%, 100% 26%, 94% 78%, 50% 100%, 6% 78%, 0% 26%); }
+    .fx-pop .fx-shield-in {
+      background: linear-gradient(180deg, #1b2a3a 0%, #111b27 100%);
+      clip-path: polygon(10% 0%, 90% 0%, 100% 26%, 94% 78%, 50% 100%, 6% 78%, 0% 26%);
+      min-width: 150px; padding: 9px 30px 18px; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .fx-pop .fx-wrap { filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.55)); }
+    .fx-pop .fx-label { font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.75); line-height: 1.2; }
+    .fx-pop .fx-amt { display: flex; align-items: center; gap: 7px; font-size: 28px; font-weight: 900; font-style: italic; letter-spacing: -0.025em; color: #fff; line-height: 1; font-variant-numeric: tabular-nums; }
+    .fx-pop .fx-amt svg { width: 24px; height: 24px; flex-shrink: 0; filter: drop-shadow(0 1px 2px rgba(0,0,0,0.4)); }
+    .fx-pop .fx-sub { margin-top: 7px; font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6); }
+    .fx-pop.lose .fx-shield, .fx-pop.split .fx-shield { background: rgba(255, 255, 255, 0.28); }
+    .fx-pop.bluff .fx-label { color: #fff; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; font-size: 11px; }
+    .fx-pop.bluff .fx-shield { background: linear-gradient(180deg, #ff3448 0%, #e31b2f 100%); }
+    @media (prefers-reduced-motion: reduce) {
+      .fx-win, .fx-shake { animation: none; }
+      .fx-pop { animation: fxVignette 2.1s ease-out forwards; transform: translate(-50%, -50%); }
+    }
+
     /* Crimson Bet Slider */
     input[type="range"].crimson-slider {
       -webkit-appearance: none;
@@ -715,6 +774,32 @@
       const notes = [523.25, 659.25, 783.99, 987.77];
       notes.forEach((f, idx) => playPerc(0.06 + idx * 0.055, 0.32, f, f, 'triangle', 0.045));
     },
+    bigWin: () => {
+      // Longer chip cascade and a rising arpeggio that lands on a held chord
+      for (let i = 0; i < 9; i++) playClayChip(i * 0.035, 0.055);
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => playPerc(0.08 + idx * 0.07, 0.4, f, f, 'triangle', 0.05));
+      [523.25, 659.25, 783.99].forEach((f) => playPerc(0.5, 0.9, f, f, 'sine', 0.035));
+    },
+    bluff: () => {
+      // "Gotcha" stinger: two punchy hits then a bright ping
+      playPerc(0, 0.12, 196, 90, 'sine', 0.12);
+      playNoiseBurst(0, 0.08, 'bandpass', 2200, 900, 1.2, 0.06);
+      playPerc(0.16, 0.12, 196, 90, 'sine', 0.12);
+      playNoiseBurst(0.16, 0.08, 'bandpass', 2200, 900, 1.2, 0.06);
+      [783.99, 1174.66, 1567.98].forEach((f, idx) => playPerc(0.32 + idx * 0.06, 0.45, f, f, 'triangle', 0.05));
+    },
+    lose: () => {
+      // Soft descending minor line: a sigh, not a buzzer
+      [392.0, 349.23, 311.13].forEach((f, idx) => playPerc(idx * 0.16, 0.42, f, f * 0.985, 'sine', 0.05));
+      playPerc(0.5, 0.5, 155.56, 120, 'sine', 0.06);
+    },
+    fanfare: () => {
+      for (let i = 0; i < 12; i++) playClayChip(i * 0.03, 0.05);
+      const seq = [523.25, 523.25, 523.25, 698.46, 880.0, 1046.5];
+      const at = [0, 0.12, 0.24, 0.42, 0.62, 0.86];
+      seq.forEach((f, idx) => playPerc(at[idx], idx === seq.length - 1 ? 1.1 : 0.22, f, f, 'triangle', 0.055));
+      [523.25, 659.25, 783.99, 1046.5].forEach((f) => playPerc(0.86, 1.2, f, f, 'sine', 0.03));
+    },
   };
 
   // --- Background music: "Midnight Lo-fi", synthesized live with Web Audio ---
@@ -1206,14 +1291,92 @@
     } catch (_) {}
   }
 
+  // Win / lose moments: sound, a short headline over the table, a glow or shake on the seat,
+  // and confetti for wins. kind: win | bluff | lose | split | matchWin | matchLose.
+  const reducedMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function fxClass(id, cls, ms) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), ms);
+  }
+  // The red/white chip cluster from the pot display.
+  const FX_CHIPS = '<svg viewBox="0 0 28 28" fill="none"><circle cx="10" cy="17" r="6" fill="#e11d2e" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/><circle cx="18" cy="17" r="6" fill="#1e293b" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/><circle cx="14" cy="11" r="6" fill="#e11d2e" stroke="#ffffff" stroke-width="2" stroke-dasharray="3 2"/></svg>';
+  // A result shield centred on the board, styled like the 5 / 10 stakes shield.
+  function fxPop(kind, { label, amount = '', sub = '', ms = 2100 }) {
+    document.querySelectorAll('.fx-pop').forEach((n) => n.remove());
+    const el = document.createElement('div');
+    el.className = 'fx-pop ' + kind;
+    el.innerHTML = `<div class="fx-wrap"><div class="fx-shield"><div class="fx-shield-in"><div class="fx-label"></div><div class="fx-amt">${kind === 'lose' || kind === 'split' ? '' : FX_CHIPS}<span></span></div></div></div></div>${sub ? '<div class="fx-sub"></div>' : ''}`;
+    el.querySelector('.fx-label').textContent = label;
+    el.querySelector('.fx-amt span').textContent = amount;
+    if (sub) el.querySelector('.fx-sub').textContent = sub;
+    const board = document.getElementById('community-cards');
+    const r = board && board.getBoundingClientRect();
+    el.style.left = (r && r.width ? r.left + r.width / 2 : innerWidth / 2) + 'px';
+    el.style.top = (r && r.height ? r.top + r.height / 2 : innerHeight * 0.45) + 'px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), ms + 600);
+  }
+  function burstFrom(id, opts) {
+    if (typeof confetti !== 'function') return;
+    const el = document.getElementById(id);
+    let origin = { x: 0.5, y: 0.7 };
+    if (el) {
+      const r = el.getBoundingClientRect();
+      origin = { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight };
+    }
+    try { confetti({ origin, disableForReducedMotion: true, zIndex: 57, ...opts }); } catch (_) {}
+  }
+  function celebrate(kind, { amount = 0, big = false, sub = '' } = {}) {
+    const calm = reducedMotion();
+    if (kind === 'win' || kind === 'bluff') {
+      (big ? sfx.bigWin : sfx.win)();
+      if (kind === 'bluff') setTimeout(() => sfx.bluff(), 380);
+      fxClass('hero-seat-card', 'fx-win', 2300);
+      burstFrom('hero-seat-card', { particleCount: big ? 110 : 45, spread: big ? 90 : 65, startVelocity: big ? 44 : 32, scalar: 0.9, colors: ['#e31b2f', '#ffffff', '#34d399'] });
+      if (big && !calm) {
+        setTimeout(() => burstFrom('hero-seat-card', { particleCount: 60, spread: 120, startVelocity: 30, shapes: ['circle'], colors: ['#e31b2f', '#ffffff', '#34d399'], scalar: 1.1 }), 260);
+      }
+      if (kind === 'bluff') fxPop('bluff', { label: 'Bluff caught', amount: `+${amount}`, sub: `${oppName} bet blind and lost`, ms: 2400 });
+      else fxPop('win', { label: 'You win', amount: `+${amount}`, sub });
+    } else if (kind === 'lose') {
+      sfx.lose();
+      if (!calm) {
+        fxClass('hero-seat-card', 'fx-shake', 700);
+        const v = document.createElement('div');
+        v.className = 'fx-vignette';
+        document.body.appendChild(v);
+        setTimeout(() => v.remove(), 1400);
+      }
+      fxPop('lose', { label: `${oppName} wins`, amount: `${amount}`, sub });
+    } else if (kind === 'split') {
+      sfx.win();
+      fxPop('split', { label: 'Split pot', amount: amount ? `+${Math.floor(amount / 2)}` : 'Even', sub: 'Pot shared evenly' });
+    } else if (kind === 'matchWin') {
+      sfx.fanfare();
+      const end = Date.now() + (calm ? 0 : 1600);
+      (function frame() {
+        if (typeof confetti !== 'function') return;
+        try {
+          confetti({ particleCount: 7, angle: 60, spread: 60, origin: { x: 0, y: 0.75 }, colors: ['#e31b2f', '#fbbf24', '#ffffff'], zIndex: 57, disableForReducedMotion: true });
+          confetti({ particleCount: 7, angle: 120, spread: 60, origin: { x: 1, y: 0.75 }, colors: ['#e31b2f', '#fbbf24', '#ffffff'], zIndex: 57, disableForReducedMotion: true });
+        } catch (_) {}
+        if (Date.now() < end) requestAnimationFrame(frame);
+      })();
+    } else if (kind === 'matchLose') {
+      sfx.lose();
+    }
+  }
+
   function awardPot() {
     state.turn = 'done';
     if (state.winner === 'hero') {
       state.heroStack += state.pot;
       state.handsWon += 1;
       state.winStreak += 1;
-      sfx.win();
-      if (state.pot >= 120 || state.botStack <= 0) fireWinConfetti(state.botStack <= 0);
     } else if (state.winner === 'bot') {
       state.botStack += state.pot;
       state.winStreak = 0;
@@ -1221,10 +1384,20 @@
       const half = Math.floor(state.pot / 2);
       state.heroStack += half;
       state.botStack += (state.pot - half);
-      sfx.win();
     }
     if (state.heroStack <= 0 || state.botStack <= 0) state.matchOver = true;
     render();
+    const fold = /fold/i.test(state.winReason || '');
+    if (state.matchOver) {
+      const won = state.botStack <= 0;
+      celebrate(won ? 'matchWin' : 'matchLose', { sub: won ? 'RiverBot is out of chips' : 'Out of chips' });
+    } else if (state.winner === 'hero') {
+      celebrate('win', { amount: state.pot, big: state.pot >= 120, sub: fold ? 'RiverBot folded' : (state.winStreak >= 3 ? `${state.winStreak} in a row` : '') });
+    } else if (state.winner === 'bot') {
+      celebrate('lose', { amount: state.pot, sub: fold ? 'You folded' : '' });
+    } else if (state.winner === 'split') {
+      celebrate('split', { amount: state.pot });
+    }
   }
 
   function scheduleBotMove() {
@@ -1612,6 +1785,7 @@
     compareEval,
     formatCardText,
     fireWinConfetti,
+    celebrate,
     setOpponentName(name) {
       oppName = name;
       document.getElementById('bot-name').textContent = name;

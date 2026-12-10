@@ -100,6 +100,8 @@ const S = {
   busy: { hole: false, board: false, bot: false, showdown: false, deal: false },
   authDeclined: false,
   storyCounted: new Set(),
+  liveHands: new Set(), // hands we saw in progress, so effects never fire for old results on load
+  celebrated: new Set(),
   showdownNote: "",
   showdownError: null,
   botBroke: false,
@@ -839,6 +841,8 @@ function hands() {
     if (!cur) continue;
     if (ev.name === "Acted") {
       const a = { seat: Number(ev.args.seat), action: Number(ev.args.action), amount: Number(ev.args.amount), hash: ev.hash, street: cur.street };
+      // a raise on a postflop street nobody has bet yet is a bet
+      a.bet = a.action === 2 && cur.street > 0 && !cur.acts.some((x) => x.street === cur.street && x.action >= 2);
       cur.acts.push(a);
       cur.timeline.push({ kind: "act", a });
     } else if (ev.name === "Street") {
@@ -871,7 +875,7 @@ function actionLabel(a) {
   if (a.action === 0) return "Fold";
   if (a.action === 1) return a.amount === 0 ? "Check" : `Call ${a.amount}`;
   if (a.action === 3) return `All-In ${a.amount}`;
-  return `Raise ${a.amount}`;
+  return `${a.bet ? "Bet" : "Raise"} ${a.amount}`;
 }
 
 function actionSentence(a) {
@@ -880,6 +884,7 @@ function actionSentence(a) {
   if (a.action === 0) return `${name} fold${you ? "" : "s"}`;
   if (a.action === 1) return a.amount === 0 ? `${name} check${you ? "" : "s"}` : `${name} call${you ? "" : "s"} ${a.amount}`;
   if (a.action === 3) return `${name} ${you ? "go" : "goes"} all-in (${a.amount})`;
+  if (a.bet) return `${name} bet${you ? "" : "s"} ${a.amount}`;
   return `${name} raise${you ? "" : "s"} to ${a.amount}`;
 }
 
@@ -978,11 +983,12 @@ function paint() {
       if (winner === "hero") {
         S.stats.won += 1;
         S.stats.streak += 1;
-        CR.sfx?.win?.();
-        if (pot >= 120) CR.fireWinConfetti?.(false);
       } else if (winner === "bot") S.stats.streak = 0;
     }
   }
+
+  // hands we watched being played (not ones that were already over when the page loaded)
+  if (v.handNo > 0 && v.phase !== PHASE.Settled) S.liveHands.add(v.handNo);
 
   // last action per seat on the current street
   let heroLast = "";
@@ -1053,7 +1059,21 @@ function paint() {
       };
     }
   }
-  const matchLabel = bs >= 0 && S.match && !S.match.over ? `Hand ${Math.min(S.match.hands, Math.max(1, (v.phase === PHASE.Settled ? v.handNo + 1 : v.handNo) - S.match.start + 1))} of ${S.match.hands} · Beat RiverBot` : null;
+  // win / lose effects, once per hand, only for hands played while the page was open
+  if (v.phase === PHASE.Settled && hand?.settled && S.seat >= 0 && S.liveHands.has(v.handNo) && !S.celebrated.has(v.handNo)) {
+    S.celebrated.add(v.handNo);
+    const fold = Boolean(v.folded[0] || v.folded[1]);
+    const opp = bs >= 0 ? "RiverBot" : "Opponent";
+    const kind = winner === "hero" ? (story.startsWith("Bluff caught") ? "bluff" : "win") : winner === "bot" ? "lose" : "split";
+    const sub = kind === "split" ? `${pot} chips shared` : fold ? (kind === "lose" ? "You folded" : `${opp} folded`) : "KMS proof verified";
+    CR.celebrate?.(kind, { amount: pot, big: pot >= 120, sub });
+    if (matchSummary) {
+      const net = (v.stacks[me] || 0) - (S.match?.startStacks ? S.match.startStacks[me] : 500);
+      setTimeout(() => CR.celebrate?.(net > 0 ? "matchWin" : "matchLose", { sub: net > 0 ? `+${net} chips over the match` : matchSummary.title }), 2100);
+    }
+  }
+
+  const matchLabel = bs >= 0 && S.match && !S.match.over ? `Hand ${Math.min(S.match.hands, Math.max(1, v.handNo - S.match.start + 1))} of ${S.match.hands} · Beat RiverBot` : null;
 
   const start = S.handStart.get(v.handNo);
   const heroSealedNow = heroCards.some((c) => c.sealed);
@@ -1075,7 +1095,7 @@ function paint() {
       const target = Math.min(S.opt.target, v.committed[me] + v.stacks[me]);
       heroStack = v.stacks[me] - (target - v.committed[me]);
       heroBet = target;
-      heroLast = `Raise ${target}`;
+      heroLast = `${v.phase > PHASE.Preflop && v.currentBet === 0 ? "Bet" : "Raise"} ${target}`;
     } else if (S.opt.type === "fold") heroLast = "Fold";
   }
   const name = botSeat() === op ? "RiverBot" : S.seat < 0 ? "Seat 1" : `Opponent ${short(v.seats[op], 6, 4)}`;
@@ -1451,6 +1471,8 @@ async function enterTable(tableId, fromBlock) {
   S.showdownError = null;
   S.match = null;
   S.storyCounted = new Set();
+  S.liveHands = new Set();
+  S.celebrated = new Set();
   S.botActedOn = null;
   loadBot(tableId);
   CR.enterChain(S.bot ? "RiverBot" : "Opponent");
