@@ -180,6 +180,20 @@ The showdown transaction emits Zama's `PublicDecryptionVerified` event, then `Sh
 
 The contract paid the 20-chip pot to seat 1, matching the flush. Until that transaction, the player's cards had only ever been decrypted in the player's browser, and RiverBot's had never been decrypted at all.
 
+### A full Quick Play match: table #11
+
+Table #11 was a complete 5-hand "Beat RiverBot" match played with **Quick Play** (one wallet confirmation, no pop-ups per move) on 10 December 2026. The result screen read **You Beat RiverBot**: 2 of 5 hands won, biggest pot 90, 1 bluff caught.
+
+The last hand's showdown, [`0x693ce9dc…dd9e`](https://sepolia.etherscan.io/tx/0x693ce9dc9cd2dbbb9f02cd24f76485087cd61e4600a000f1b44a35568d86dd9e#eventlog), was sent by the Quick Play key and used 1,609,899 gas. Its `ShowdownRevealed` values `[46, 29, 48, 17, 0, 20, 51, 37, 43]` decode to:
+
+| Seat | Cards | Best hand |
+|---|---|---|
+| Player (seat 0) | 9♣ 5♦ | Pair of nines |
+| RiverBot (seat 1) | J♣ 6♥ | Pair of sixes |
+| Board | 2♠ 9♥ A♣ K♦ 6♣ | |
+
+RiverBot had bet blind and lost, so the table showed **Bluff caught**, and the contract paid the 90-chip pot to seat 0 after `PublicDecryptionVerified`.
+
 ## Contracts
 
 | Contract | Network | Address |
