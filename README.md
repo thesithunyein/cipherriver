@@ -26,7 +26,7 @@
 
 ## Contents
 
-[Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Real hand on Sepolia](#a-real-hand-on-sepolia) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
+[Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Real hand on Sepolia](#a-real-hand-on-sepolia) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Testing](#testing) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
 
 ## The problem
 
@@ -208,6 +208,27 @@ npm run deploy:lobby    # deploys, verifies on Etherscan, writes site/contract/l
 
 The site in `site/` is static. Serve the folder with any web server, or push it to any static host.
 
+## Testing
+
+Two layers, both runnable from a fresh clone:
+
+| Layer | Where | What it proves |
+|---|---|---|
+| Contract tests (18) | `contracts/test/` · runs in CI on every push | Encrypted deal without duplicates, ACL denies the opponent's cards, betting rules, folds, all-ins, staged reveals, a forged KMS proof reverts, hand scoring |
+| Browser end-to-end (3) | `e2e/` | The real `site/` in Chromium against a local FHEVM node: wallet and Quick Play, decryption of your own cards only, RiverBot bluffing blind, a full 5-hand match with rematch, two wallets at one table, the Verify re-decryption, top-up and leaving the table |
+
+The browser tests swap MetaMask and the Zama relayer for local stand-ins (`contracts/e2e/bridge.ts`), and the stand-in checks the contract's ACL before it decrypts anything, so a page asking for the opponent's cards fails just as on Sepolia. Steps are in [`e2e/README.md`](e2e/README.md). A sample run:
+
+```text
+hand 1: You win 80 | One Pair beats One Pair · KMS proof verified
+verify: relayer returned the same 9 cards
+hand 3: RiverBot wins 10 | Won by fold · cards stay encrypted forever
+host sees ['11d', '3h'] + sealed; friend sees ['11s', '7s'] + sealed
+Bluff caught! RiverBot bet blind with 2♠ 3♣ · Three of a Kind beats One Pair · KMS proof verified
+match: You Beat RiverBot | You finished +70 chips over 5 hands | Hands won 4 / 5
+PASS test_riverbot · PASS test_friend · PASS test_match
+```
+
 ## Project structure
 
 ```
@@ -224,17 +245,20 @@ cipherriver/
 │   │   ├── deploy-lobby.ts           deploy + verify the lobby, publish site/contract/lobby.json
 │   │   ├── deploy.ts                 v1 deploy script
 │   │   └── play-round.ts             scripted v1 hand on Sepolia
+│   ├── e2e/bridge.ts                 local stand-in for wallet + relayer used by the browser tests
 │   ├── deployments/                  deployment records (addresses, tx hashes, the v1 reference hand)
 │   ├── hardhat.config.ts
 │   └── .env.example
 ├── site/                             the live web app (static)
-│   ├── index.html                    table UI, practice mode
+│   ├── index.html                    table UI, practice mode, sound and lo-fi soundtrack (Web Audio, no files)
 │   ├── chain.js                      Sepolia mode: wallet, Quick Play, Zama relayer SDK, RiverBot, match, Verify
 │   ├── og.png                        link preview image
 │   └── contract/                     lobby address, ABIs, v1 reference hand
+├── e2e/                              browser end-to-end tests (Playwright): RiverBot, friend, 5-hand match
 ├── web/                              earlier React + Vite prototype of the table
 ├── docs/
 │   ├── logo.png
+│   ├── screenshot.jpg
 │   └── ui-ux-brief.md                design direction for the table
 ├── .github/workflows/
 │   ├── test.yml                      runs the contract tests on every push
