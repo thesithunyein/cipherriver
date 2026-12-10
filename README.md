@@ -18,6 +18,10 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" /></a>
 </p>
 
+<p align="center">
+  <a href="https://cipherriver.sithunyein.com"><img src="docs/screenshot.jpg" alt="CipherRiver table: you against RiverBot, preflop, 5/10 blinds" width="900" /></a>
+</p>
+
 ---
 
 ## Contents
