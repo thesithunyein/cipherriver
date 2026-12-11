@@ -21,6 +21,9 @@
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" /></a>
 </p>
 
+> [!WARNING]
+> This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
 <p align="center">
   <a href="https://cipherriver.sithunyein.com"><img src="docs/screenshot.jpg" alt="CipherRiver table: you against RiverBot, preflop, 5/10 blinds" width="900" /></a>
 </p>
@@ -314,7 +317,7 @@ cipherriver/
 
 ## Security
 
-This is a competition demo on a testnet. It has not been audited and is not endorsed or operated by Zama. Known limits: two seats per table, fixed 5/10 blinds, a demo rebuy, and no action timers. RiverBot's key and the optional Quick Play key live in your browser's local storage and only ever hold the Sepolia gas you send them; both return the rest when you leave the table.
+**This project is not audited, endorsed or operated by Zama. Use at your own risk.** This is a competition demo on a testnet. Known limits: two seats per table, fixed 5/10 blinds, a demo rebuy, and no action timers. RiverBot's key and the optional Quick Play key live in your browser's local storage and only ever hold the Sepolia gas you send them; both return the rest when you leave the table.
 
 Public Sepolia RPC endpoints balance requests across nodes that can be a block apart. The client tracks its own nonces, re-checks balances before declaring a key out of gas, re-reads the table before RiverBot acts, and retries a gas estimate for a few seconds when a revert can only come from a lagging node (for example "not seated" right after a seat was taken).
 

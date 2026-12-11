@@ -1742,7 +1742,8 @@ function renderModal() {
     <span>Lobby ${addrLink(S.lobby.address)}</span>
     <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-semibold">Verified</span>
     <a class="hover:text-white" href="${SOURCE_URL}" target="_blank" rel="noopener">Source ↗</a>
-  </div></div>`;
+  </div>
+  <p class="text-center text-[11px] text-white/45">This project is not audited, endorsed or operated by Zama. Use at your own risk.</p></div>`;
   card.innerHTML = html;
 }
 
