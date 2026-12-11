@@ -13,6 +13,7 @@
   <a href="https://cipherriver.sithunyein.com"><img alt="Play" src="https://img.shields.io/badge/play-cipherriver.sithunyein.com-e31b2f?style=flat-square" /></a>
   <a href="https://drive.google.com/file/d/1ksSgI6vI1FiqMJK8pESs-lR7p0vLIuEj/view?usp=sharing"><img alt="Watch the demo" src="https://img.shields.io/badge/watch-demo%20video%20(2%3A54)-10b981?style=flat-square" /></a>
   <a href="docs/CipherRiver-pitch.pdf"><img alt="Pitch deck" src="https://img.shields.io/badge/pitch-deck%20(PDF)-182433?style=flat-square" /></a>
+  <a href="https://x.com/thesithunyein/status/2131356840340672811"><img alt="Post on X" src="https://img.shields.io/badge/X-launch%20post-000000?style=flat-square&logo=x" /></a>
   <a href="https://github.com/thesithunyein/cipherriver/actions/workflows/test.yml"><img alt="Contract tests" src="https://img.shields.io/github/actions/workflow/status/thesithunyein/cipherriver/test.yml?branch=main&label=contract%20tests&style=flat-square" /></a>
   <a href="https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code"><img alt="Verified on Sepolia" src="https://img.shields.io/badge/sepolia-verified-10b981?style=flat-square" /></a>
   <img alt="Zama FHEVM" src="https://img.shields.io/badge/Zama-FHEVM-ffd208?style=flat-square" />
@@ -26,9 +27,22 @@
 
 ---
 
+## For judges
+
+| Requirement / criterion | Where to see it |
+|---|---|
+| **Smart contract + frontend on Sepolia** | [`CipherRiverLobby` (verified)](https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code) · live app at [cipherriver.sithunyein.com](https://cipherriver.sithunyein.com) |
+| **3-minute video pitch** (real person) | [Demo video, 2:54](https://drive.google.com/file/d/1ksSgI6vI1FiqMJK8pESs-lR7p0vLIuEj/view?usp=sharing) · [pitch deck](docs/CipherRiver-pitch.pdf) |
+| **X post** | [Launch post](https://x.com/thesithunyein/status/2131356840340672811) |
+| **Gameplay & UX** | A 5-hand "Beat RiverBot" match, a bot that bets blind because it cannot see its own cards, Quick Play (one wallet confirmation, no pop-ups per move), friend tables by invite link, result effects, and a 4-step tour. See [What CipherRiver is](#what-cipherriver-is). |
+| **Confidentiality design** | Every card is an encrypted `euint8`; each seat can decrypt only its own two cards (ACL); the board opens street by street; folded hands are never decrypted. See [Architecture](#architecture) and [A hand, step by step](#a-hand-step-by-step). |
+| **Fairness** | `FHE.randEuint8` deal with an encrypted duplicate check, showdown paid only after `FHE.checkSignatures` verifies the KMS proof, forged values revert, and the in-app Verify panel re-decrypts all 9 cards. See [Fairness you can check](#fairness-you-can-check). |
+| **Functionality end to end** | Two real hands on Sepolia with transaction links and decoded cards: table #4 (wallet flow) and table #11 (a full Quick Play match ending in a caught bluff). See [A real hand on Sepolia](#a-real-hand-on-sepolia). |
+| **Code quality** | 18 contract tests in CI, including a forged-proof test, plus 3 Playwright tests that play the real site. See [Testing](#testing). |
+
 ## Contents
 
-[Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Real hand on Sepolia](#a-real-hand-on-sepolia) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Testing](#testing) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
+[For judges](#for-judges) · [Problem](#the-problem) · [What it is](#what-cipherriver-is) · [Who it is for](#who-it-is-for) · [Try it](#try-it-in-3-steps) · [Architecture](#architecture) · [A hand, step by step](#a-hand-step-by-step) · [Fairness](#fairness-you-can-check) · [Real hand on Sepolia](#a-real-hand-on-sepolia) · [Contracts](#contracts) · [Run it](#run-it-yourself) · [Testing](#testing) · [Project structure](#project-structure) · [Roadmap](#roadmap) · [Security](#security) · [License](#license)
 
 ## The problem
 
