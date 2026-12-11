@@ -11,6 +11,8 @@
 
 <p align="center">
   <a href="https://cipherriver.sithunyein.com"><img alt="Play" src="https://img.shields.io/badge/play-cipherriver.sithunyein.com-e31b2f?style=flat-square" /></a>
+  <a href="https://drive.google.com/file/d/1ksSgI6vI1FiqMJK8pESs-lR7p0vLIuEj/view?usp=sharing"><img alt="Watch the demo" src="https://img.shields.io/badge/watch-demo%20video%20(2%3A54)-10b981?style=flat-square" /></a>
+  <a href="docs/CipherRiver-pitch.pdf"><img alt="Pitch deck" src="https://img.shields.io/badge/pitch-deck%20(PDF)-182433?style=flat-square" /></a>
   <a href="https://github.com/thesithunyein/cipherriver/actions/workflows/test.yml"><img alt="Contract tests" src="https://img.shields.io/github/actions/workflow/status/thesithunyein/cipherriver/test.yml?branch=main&label=contract%20tests&style=flat-square" /></a>
   <a href="https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code"><img alt="Verified on Sepolia" src="https://img.shields.io/badge/sepolia-verified-10b981?style=flat-square" /></a>
   <img alt="Zama FHEVM" src="https://img.shields.io/badge/Zama-FHEVM-ffd208?style=flat-square" />
@@ -276,6 +278,7 @@ cipherriver/
 ├── docs/
 │   ├── logo.png
 │   ├── screenshot.jpg
+│   ├── CipherRiver-pitch.pdf         10-slide pitch deck
 │   └── ui-ux-brief.md                design direction for the table
 ├── .github/workflows/
 │   ├── test.yml                      runs the contract tests on every push
