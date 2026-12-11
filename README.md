@@ -11,9 +11,9 @@
 
 <p align="center">
   <a href="https://cipherriver.sithunyein.com"><img alt="Play" src="https://img.shields.io/badge/play-cipherriver.sithunyein.com-e31b2f?style=flat-square" /></a>
-  <a href="https://drive.google.com/file/d/1ksSgI6vI1FiqMJK8pESs-lR7p0vLIuEj/view?usp=sharing"><img alt="Watch the demo" src="https://img.shields.io/badge/watch-demo%20video%20(2%3A54)-10b981?style=flat-square" /></a>
+  <a href="https://x.com/thesithunyein/status/2131365322183913682"><img alt="Watch the demo" src="https://img.shields.io/badge/watch-demo%20video%20(2%3A54)-10b981?style=flat-square" /></a>
   <a href="docs/CipherRiver-pitch.pdf"><img alt="Pitch deck" src="https://img.shields.io/badge/pitch-deck%20(PDF)-182433?style=flat-square" /></a>
-  <a href="https://x.com/thesithunyein/status/2131356840340672811"><img alt="Post on X" src="https://img.shields.io/badge/X-launch%20post-000000?style=flat-square&logo=x" /></a>
+  <a href="https://x.com/thesithunyein/status/2131363115585655031"><img alt="Article on X" src="https://img.shields.io/badge/X-article-000000?style=flat-square&logo=x" /></a>
   <a href="https://github.com/thesithunyein/cipherriver/actions/workflows/test.yml"><img alt="Contract tests" src="https://img.shields.io/github/actions/workflow/status/thesithunyein/cipherriver/test.yml?branch=main&label=contract%20tests&style=flat-square" /></a>
   <a href="https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code"><img alt="Verified on Sepolia" src="https://img.shields.io/badge/sepolia-verified-10b981?style=flat-square" /></a>
   <img alt="Zama FHEVM" src="https://img.shields.io/badge/Zama-FHEVM-ffd208?style=flat-square" />
@@ -35,8 +35,8 @@
 | Requirement / criterion | Where to see it |
 |---|---|
 | **Smart contract + frontend on Sepolia** | [`CipherRiverLobby` (verified)](https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code) · live app at [cipherriver.sithunyein.com](https://cipherriver.sithunyein.com) |
-| **3-minute video pitch** (real person) | [Demo video, 2:54](https://drive.google.com/file/d/1ksSgI6vI1FiqMJK8pESs-lR7p0vLIuEj/view?usp=sharing) · [pitch deck](docs/CipherRiver-pitch.pdf) |
-| **X thread / article** | [Launch post](https://x.com/thesithunyein/status/2131356840340672811) · [Article: "I built a poker game where even the bot can't see its own cards"](https://x.com/thesithunyein/status/2131363115585655031) |
+| **3-minute video pitch** (real person) | [Demo video on X, 2:54](https://x.com/thesithunyein/status/2131365322183913682) · [pitch deck](docs/CipherRiver-pitch.pdf) |
+| **X thread / article** | [Video post](https://x.com/thesithunyein/status/2131365322183913682) · [Article: "I built a poker game where even the bot can't see its own cards"](https://x.com/thesithunyein/status/2131363115585655031) |
 | **Gameplay & UX** | A 5-hand "Beat RiverBot" match, a bot that bets blind because it cannot see its own cards, Quick Play (one wallet confirmation, no pop-ups per move), friend tables by invite link, result effects, and a 4-step tour. See [What CipherRiver is](#what-cipherriver-is). |
 | **Confidentiality design** | Every card is an encrypted `euint8`; each seat can decrypt only its own two cards (ACL); the board opens street by street; folded hands are never decrypted. See [Architecture](#architecture) and [A hand, step by step](#a-hand-step-by-step). |
 | **Could it exist on a transparent chain?** | No. With public state, anyone could read every hole card from storage, a bot could see your hand before you act, folded hands would be exposed, and bluffing would be meaningless. RiverBot bets blind only because it cannot decrypt its own cards. |
