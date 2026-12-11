@@ -33,7 +33,7 @@
 |---|---|
 | **Smart contract + frontend on Sepolia** | [`CipherRiverLobby` (verified)](https://sepolia.etherscan.io/address/0xA2E4545B60176EcCA96f1334dc4Ad7EBF297dC69#code) · live app at [cipherriver.sithunyein.com](https://cipherriver.sithunyein.com) |
 | **3-minute video pitch** (real person) | [Demo video, 2:54](https://drive.google.com/file/d/1ksSgI6vI1FiqMJK8pESs-lR7p0vLIuEj/view?usp=sharing) · [pitch deck](docs/CipherRiver-pitch.pdf) |
-| **X post** | [Launch post](https://x.com/thesithunyein/status/2131356840340672811) |
+| **X thread / article** | [Launch post](https://x.com/thesithunyein/status/2131356840340672811) · [Article: "I built a poker game where even the bot can't see its own cards"](https://x.com/thesithunyein/status/2131363115585655031) |
 | **Gameplay & UX** | A 5-hand "Beat RiverBot" match, a bot that bets blind because it cannot see its own cards, Quick Play (one wallet confirmation, no pop-ups per move), friend tables by invite link, result effects, and a 4-step tour. See [What CipherRiver is](#what-cipherriver-is). |
 | **Confidentiality design** | Every card is an encrypted `euint8`; each seat can decrypt only its own two cards (ACL); the board opens street by street; folded hands are never decrypted. See [Architecture](#architecture) and [A hand, step by step](#a-hand-step-by-step). |
 | **Fairness** | `FHE.randEuint8` deal with an encrypted duplicate check, showdown paid only after `FHE.checkSignatures` verifies the KMS proof, forged values revert, and the in-app Verify panel re-decrypts all 9 cards. See [Fairness you can check](#fairness-you-can-check). |
